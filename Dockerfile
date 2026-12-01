@@ -38,8 +38,8 @@ RUN case "${TARGETARCH}" in \
     && echo "${checksum}  /usr/local/bin/hadolint" | sha256sum -c - \
     && chmod +x /usr/local/bin/hadolint
 
-ARG PHPSTAN_VERSION=2.3.5
-ARG PHPSTAN_SHA256=4b3ed7850a20b092331bd1040e4f54a1d3c0559b4cf006431073997ebcb4324b
+ARG PHPSTAN_VERSION=2.3.7
+ARG PHPSTAN_SHA256=87fa9aa451bb9b61d7c65d40ec7d14d5bab67e3ad74ce75a09b3140d6f22631a
 RUN curl -fsSL -o /usr/local/bin/phpstan \
         "https://github.com/phpstan/phpstan/releases/download/${PHPSTAN_VERSION}/phpstan.phar" \
     && echo "${PHPSTAN_SHA256}  /usr/local/bin/phpstan" | sha256sum -c - \
@@ -60,11 +60,11 @@ RUN case "${TARGETARCH}" in \
     && rm /tmp/trivy.tar.gz
 
 # Trivy's misconfiguration checks ship as a separate OCI bundle that it would
-# otherwise pull from the floating :2 tag on every run. Bake trivy-checks 2.3.0
+# otherwise pull from the floating :2 tag on every run. Bake trivy-checks 2.3.1
 # in by digest so scans are reproducible and need no network. A bad digest makes
 # Trivy fall back to its embedded checks with exit 0, hence the explicit check.
 # GitHub runs actions with HOME=/github/home, so the cache cannot live under ~.
-ARG TRIVY_CHECKS_DIGEST=sha256:2a540ca498daa278b14a77e8e5cd02594d16d131e5032afa65c279d0005826f2
+ARG TRIVY_CHECKS_DIGEST=sha256:bc3a6fe191ee7d2919fcf11bccaac75c3059fe8e21ddce47c8437da7e17605d4
 ENV TRIVY_CACHE_DIR=/opt/trivy-cache
 RUN mkdir /tmp/empty \
     && trivy config --quiet --disable-telemetry --skip-version-check \
