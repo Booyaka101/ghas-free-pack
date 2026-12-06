@@ -15,13 +15,15 @@ const run = command => docker(['run', '--rm', '--platform', 'linux/' + ARCH, '--
   '--entrypoint', '/bin/bash', IMAGE, '-euc', command]);
 assert.strictEqual(run('node -p process.arch'), ARCH === 'amd64' ? 'x64' : 'arm64');
 const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
-for (const scanner of ['shellcheck', 'hadolint', 'trivy', 'phpstan']) {
+for (const scanner of ['shellcheck', 'hadolint', 'trivy', 'phpstan', 'psalm']) {
   const version = run(scanner + ' --version');
   assert.ok(version, scanner + ' did not report its version');
   if (scanner !== 'shellcheck') {
     const pin = dockerfile.match(new RegExp('^ARG ' + scanner.toUpperCase() + '_VERSION=(\\S+)$', 'm'));
     assert.ok(pin, scanner + ' version pin is missing');
-    assert.ok(version.split(/\s+/).includes(pin[1]), scanner + ' version does not match ' + pin[1]);
+    const tokens = version.split(/\s+/);
+    assert.ok(tokens.some(t => t === pin[1] || t.startsWith(pin[1] + '@')),
+      scanner + ' version does not match ' + pin[1] + ' (got: ' + version + ')');
   }
   console.log('PASS: ' + scanner + ' executes on linux/' + ARCH);
 }

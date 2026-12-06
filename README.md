@@ -11,7 +11,7 @@ On **July 14, 2026** GitHub [shipped AI security detections on pull requests](ht
 | `*.sh`, `*.bash` | [ShellCheck](https://github.com/koalaman/shellcheck) | GPL-3.0 |
 | `Dockerfile*` | [Hadolint](https://github.com/hadolint/hadolint) | GPL-3.0 |
 | `*.tf` | [Trivy](https://github.com/aquasecurity/trivy) (`trivy config`) | Apache-2.0 |
-| `*.php` | [PHPStan](https://github.com/phpstan/phpstan) | MIT |
+| `*.php` | [Psalm](https://github.com/vimeo/psalm) (taint analysis) + [PHPStan](https://github.com/phpstan/phpstan) | MIT |
 
 One Docker action, one [SARIF 2.1.0](https://json.schemastore.org/sarif-2.1.0.json) report, one PR comment.
 
@@ -57,7 +57,8 @@ jobs:
 | `enable-hadolint` | `true` | Scan `Dockerfile*` with Hadolint |
 | `enable-trivy` | `true` | Scan `.tf` files with Trivy |
 | `enable-tfsec` | | Deprecated alias for `enable-trivy`. Still honored, with a warning in the log |
-| `enable-phpstan` | `false` | Scan `.php` files with PHPStan. Opt-in, because PHP projects usually want a tuned `phpstan.neon`; one in your repo root is respected |
+| `enable-psalm` | `true` | Scan `.php` files for security vulnerabilities (SQLi, XSS, cmd injection) with Psalm taint analysis. Respects a repo `psalm.xml` / `psalm.xml.dist` or uses an ephemeral taint-only config |
+| `enable-phpstan` | `false` | Scan `.php` files for type and logic errors with PHPStan. Opt-in, because PHP projects usually want a tuned `phpstan.neon`; one in your repo root is respected |
 | `fail-on-warning` | `false` | Also fail the check on warning-level findings |
 | `phpstan-level` | `5` | PHPStan strictness 0-9 when no `phpstan.neon` exists |
 | `github-token` | `${{ github.token }}` | Token for the PR comment and SARIF upload |
@@ -66,13 +67,14 @@ jobs:
 
 ## Pinned scanners
 
-Trivy, Hadolint and PHPStan are pinned to a version and checked against a committed SHA-256 at image build. A mismatch fails the build. ShellCheck comes from Ubuntu's signed apt archive.
+Trivy, Hadolint, Psalm and PHPStan are pinned to a version and checked against a committed SHA-256 at image build. A mismatch fails the build. ShellCheck comes from Ubuntu's signed apt archive.
 
 | Scanner | Version | Source |
 |---------|---------|--------|
 | Trivy | 0.76.2 | GitHub release tarball, digest from the Sigstore-signed `checksums.txt` |
 | Trivy checks | 2.3.1 | `mirror.gcr.io/aquasec/trivy-checks`, pinned by OCI digest and baked into the image |
 | Hadolint | 2.15.1 | GitHub release binary, digest from the release's `checksums.sha256` |
+| Psalm | 7.0.0 | GitHub release `psalm.phar`, GPG signature checked when the pin was set |
 | PHPStan | 2.3.7 | GitHub release `phpstan.phar`, GPG signature checked when the pin was set |
 | ShellCheck | 0.11.0 | Ubuntu 26.04 apt archive (signed by Ubuntu), not pinned |
 
@@ -84,8 +86,8 @@ Dependabot can't bump Dockerfile ARGs, so a weekly workflow (`.github/workflows/
 
 The action is a Docker container (`ubuntu:26.04`) with the scanners installed at image build. At run time `entrypoint.sh`:
 
-1. finds the relevant files and runs each enabled scanner with JSON output (`/tmp/sc.json`, `/tmp/hd.json`, `/tmp/tv.json`, `/tmp/php.json`);
-2. `src/sarif.js` merges them into one SARIF 2.1.0 file, one run per tool, with `helpUri` rule links and severities mapped to `error`/`warning`/`note` (Trivy CRITICAL and HIGH are errors, MEDIUM is a warning, LOW is a note). Each result gets the same `primaryLocationLineHash` fingerprint `upload-sarif` would add, so alerts track their code across commits instead of duplicating;
+1. finds the relevant files and runs each enabled scanner with structured output (`/tmp/sc.json`, `/tmp/hd.json`, `/tmp/tv.json`, `/tmp/psalm.sarif`, `/tmp/php.json`);
+2. `src/sarif.js` merges them into one SARIF 2.1.0 file, one run per tool, with `helpUri` rule links and severities mapped to `error`/`warning`/`note` (Trivy CRITICAL and HIGH are errors, MEDIUM is a warning, LOW is a note; Psalm keeps security/taint rules such as `TaintedSql`, `TaintedHtml` and `TaintedShell` at error level). Each result gets the same `primaryLocationLineHash` fingerprint `upload-sarif` would add, so alerts track their code across commits instead of duplicating;
 3. `src/comment.js` renders the summary, posts or updates the PR comment, writes the step summary and uploads the SARIF to code scanning;
 4. the exit code comes from the totals: any error fails the step, and `fail-on-warning: 'true'` extends that to warnings.
 
@@ -95,7 +97,7 @@ The action is a Docker container (`ubuntu:26.04`) with the scanners installed at
   the published multi-platform manifest. Other architectures and Windows/macOS
   runners are not supported by this Docker action.
 - Trivy only scans Terraform here. Hadolint already covers Dockerfiles, and Kubernetes, CloudFormation and Helm are not wired up.
-- PHPStan finds type and logic errors. It is not a PHP security taint analyzer.
+- PHP security taint analysis is handled by Psalm (enabled by default). PHPStan checks type and logic errors and stays opt-in (`enable-phpstan: 'true'`).
 
 ## Local verification (no GitHub needed)
 
@@ -109,12 +111,12 @@ npm install          # ajv, for SARIF schema validation
 
 This builds the image and runs it against `test/fixtures/` (deliberately vulnerable Shell, Dockerfile, Terraform and PHP files) with a mocked GitHub API (`test/mock-github.js`). Then:
 
-- `assert.js` checks the acceptance criteria: Hadolint `DL3002`, ShellCheck `SC2163`, the open SSH ingress flagged by Trivy as `AWS-0107` at HIGH and reported as an error, Trivy's findings matching the recording in `test/fixtures/trivy.json`, fingerprints matching codeql-action's, and a posted PR comment with the summary table;
+- `assert.js` checks the acceptance criteria: Hadolint `DL3002`, ShellCheck `SC2163`, the open SSH ingress flagged by Trivy as `AWS-0107` at HIGH and reported as an error, Trivy's findings matching the recording in `test/fixtures/trivy.json`, Psalm taint detections (`TaintedSql`, `TaintedHtml`, `TaintedShell`), fingerprints matching codeql-action's, and a posted PR comment with the summary table;
 - `validate-sarif.js` validates the SARIF against the official 2.1.0 JSON schema;
-- `image-checks.js` runs the image offline with `HOME=/github/home` as GitHub does, and checks the `enable-tfsec` alias, that the baked checks bundle is used, the module-call reporting (`test/module-fixture/`) and that `vendor/` is skipped;
+- `image-checks.js` runs the image offline with `HOME=/github/home` as GitHub does, and checks the `enable-tfsec` alias, that the baked checks bundle is used, the module-call reporting (`test/module-fixture/`), `vendor/` skipping, and Psalm's read-only and missing-autoloader fallback paths;
 - `tamper-check.js` rebuilds the image with each pinned digest replaced by zeros and expects every build to fail.
 - `platform-checks.js` checks the image architecture, Node runtime architecture,
-  and executes all four scanners offline. CI runs the full harness on native
+  and executes all five scanners offline. CI runs the full harness on native
   AMD64 and ARM64 Linux runners, including architecture-specific tampered pins.
 
 For a local ARM64 cross-build on an AMD64 Docker Desktop host:
@@ -128,8 +130,8 @@ node test/tamper-check.js arm64
 
 Cross-building requires ARM64 emulation (included in Docker Desktop). Release
 publishing uses Buildx to push `linux/amd64` and `linux/arm64` together. Hadolint
-and Trivy have separate committed SHA-256 pins per architecture; PHPStan's PHAR
-and the pinned Trivy checks bundle are shared. No checksum is fetched at build time.
+and Trivy have separate committed SHA-256 pins per architecture; the PHPStan and
+Psalm PHARs and the pinned Trivy checks bundle are shared. No checksum is fetched at build time.
 After pushing, publishing verifies the immutable image digest contains exactly
 one Linux manifest per supported architecture, allowing Buildx attestations.
 Run `node --test test/manifest-checks.test.js` for the manifest validator's

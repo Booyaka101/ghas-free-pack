@@ -15,6 +15,7 @@ ENABLE_SHELLCHECK="$(input 'ENABLE-SHELLCHECK')"
 ENABLE_HADOLINT="$(input 'ENABLE-HADOLINT')"
 ENABLE_TRIVY="$(input 'ENABLE-TRIVY')"
 ENABLE_TFSEC="$(input 'ENABLE-TFSEC')"
+ENABLE_PSALM="$(input 'ENABLE-PSALM')"
 ENABLE_PHPSTAN="$(input 'ENABLE-PHPSTAN')"
 FAIL_ON_WARNING="$(input 'FAIL-ON-WARNING')"
 PHPSTAN_LEVEL="$(input 'PHPSTAN-LEVEL')"
@@ -22,6 +23,7 @@ PHPSTAN_LEVEL="$(input 'PHPSTAN-LEVEL')"
 : "${ENABLE_SHELLCHECK:=true}"
 : "${ENABLE_HADOLINT:=true}"
 : "${ENABLE_TRIVY:=true}"
+: "${ENABLE_PSALM:=true}"
 : "${ENABLE_PHPSTAN:=false}"
 : "${FAIL_ON_WARNING:=false}"
 : "${PHPSTAN_LEVEL:=5}"
@@ -40,7 +42,7 @@ fi
 WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
 cd "$WORKSPACE" || { echo "::error::Cannot cd to workspace $WORKSPACE"; exit 2; }
 
-rm -f /tmp/sc.json /tmp/hd.json /tmp/tv.json /tmp/php.json /tmp/results.sarif /tmp/counts.json
+rm -f /tmp/sc.json /tmp/hd.json /tmp/tv.json /tmp/php.json /tmp/psalm.sarif /tmp/psalm.json /tmp/psalm.xml /tmp/results.sarif /tmp/counts.json
 
 # Prune vendored/generated trees so we only scan the repo's own code.
 PRUNE=( -path './.git' -o -path '*/node_modules' -o -path '*/vendor' -o -path '*/.terraform' )
@@ -88,9 +90,56 @@ if [ "$ENABLE_TRIVY" = "true" ]; then
     fi
 fi
 
+# ----------------------------------------------------------------------- php
+PHP_FILES=()
+if [ "$ENABLE_PSALM" = "true" ] || [ "$ENABLE_PHPSTAN" = "true" ]; then
+    mapfile -d '' PHP_FILES < <(find . \( "${PRUNE[@]}" \) -prune -o -type f -name '*.php' -print0)
+fi
+
+write_psalm_config() {
+    node /action/src/psalm-config.js "$WORKSPACE" /tmp/psalm.xml
+}
+
+run_psalm() {
+    local cfg="$1"
+    local rc=0
+    psalm --config="$cfg" --taint-analysis --no-progress --no-cache \
+        --report-show-info=false --output-format=sarif --report=/tmp/psalm.sarif >/dev/null || rc=$?
+    return "$rc"
+}
+
+# --------------------------------------------------------------------- psalm
+if [ "$ENABLE_PSALM" = "true" ]; then
+    if [ "${#PHP_FILES[@]}" -gt 0 ]; then
+        echo "psalm: ${#PHP_FILES[@]} file(s)"
+        PSALM_CFG=""
+        if [ -f psalm.xml ]; then
+            PSALM_CFG="$WORKSPACE/psalm.xml"
+        elif [ -f psalm.xml.dist ]; then
+            PSALM_CFG="$WORKSPACE/psalm.xml.dist"
+        else
+            write_psalm_config
+            PSALM_CFG="/tmp/psalm.xml"
+        fi
+        psalm_rc=0
+        run_psalm "$PSALM_CFG" || psalm_rc=$?
+        if [ "$psalm_rc" -ne 0 ] && [ "$psalm_rc" -ne 2 ] && [ "$PSALM_CFG" != "/tmp/psalm.xml" ] && [ ! -s /tmp/psalm.sarif ]; then
+            echo "::warning::psalm failed with repo config (exit ${psalm_rc}), retrying with ephemeral taint-only config"
+            rm -f /tmp/psalm.sarif
+            write_psalm_config
+            psalm_rc=0
+            run_psalm /tmp/psalm.xml || psalm_rc=$?
+        fi
+        if [ "$psalm_rc" -ne 0 ] && [ "$psalm_rc" -ne 2 ]; then
+            echo "::warning::psalm failed (exit ${psalm_rc}), PHP taint results may be incomplete"
+        fi
+    else
+        echo "psalm: no .php files found"
+    fi
+fi
+
 # ------------------------------------------------------------------- phpstan
 if [ "$ENABLE_PHPSTAN" = "true" ]; then
-    mapfile -d '' PHP_FILES < <(find . \( "${PRUNE[@]}" \) -prune -o -type f -name '*.php' -print0)
     if [ "${#PHP_FILES[@]}" -gt 0 ]; then
         echo "phpstan: ${#PHP_FILES[@]} file(s)"
         PHPSTAN_ARGS=( analyse --no-progress --error-format=json )
@@ -112,7 +161,7 @@ node /action/src/comment.js || echo "::warning::PR comment / SARIF upload step h
 # Local-test hook: export raw + aggregated results to a mounted directory.
 if [ -n "${GFP_ARTIFACT_DIR:-}" ]; then
     mkdir -p "$GFP_ARTIFACT_DIR"
-    cp /tmp/sc.json /tmp/hd.json /tmp/tv.json /tmp/php.json /tmp/results.sarif /tmp/counts.json "$GFP_ARTIFACT_DIR/" 2>/dev/null
+    cp /tmp/sc.json /tmp/hd.json /tmp/tv.json /tmp/php.json /tmp/psalm.sarif /tmp/psalm.json /tmp/results.sarif /tmp/counts.json "$GFP_ARTIFACT_DIR/" 2>/dev/null || true
 fi
 
 ERRORS=0

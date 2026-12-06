@@ -1,6 +1,6 @@
 name: 'ghas-free-pack'
 # Marketplace rejects a description of 125 characters or more.
-description: 'Free scanning for Shell, Dockerfiles, Terraform and PHP: ShellCheck, Hadolint, Trivy, PHPStan into one SARIF.'
+description: 'Free scanning for Shell, Dockerfiles, Terraform and PHP: ShellCheck, Hadolint, Trivy, Psalm, PHPStan into one SARIF.'
 author: 'Booyaka101'
 branding:
   icon: 'shield'
@@ -22,6 +22,10 @@ inputs:
   enable-tfsec:
     description: 'Deprecated alias for enable-trivy (tfsec was replaced by Trivy in 1.1.0)'
     required: false
+  enable-psalm:
+    description: 'Scan .php files for security vulnerabilities (SQLi, XSS, cmd injection) with Psalm taint analysis'
+    required: false
+    default: 'true'
   enable-phpstan:
     description: 'Scan .php files with PHPStan (off by default: many PHP projects need a tuned phpstan.neon)'
     required: false

@@ -3,7 +3,7 @@ FROM ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# shellcheck via apt; node for the SARIF/comment scripts; php for PHPStan;
+# shellcheck via apt; node for the SARIF/comment scripts; php for PHPStan and Psalm;
 # git for Trivy to fetch git:: Terraform module sources
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -21,7 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # published next to a tampered release would vouch for the tampered binary.
 # Trivy's digest comes from trivy_<v>_checksums.txt (Sigstore-signed by Aqua's
 # release workflow), hadolint's from its checksums.sha256, PHPStan's from its
-# GPG-signed release (PHPStan Bot, CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0).
+# GPG-signed release (PHPStan Bot, CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0),
+# Psalm's from its GPG-signed release (54F5DF0E979A94C40DEDE5E599BF4D9A33D65E1E).
 
 ARG HADOLINT_VERSION=2.15.1
 # Keep the existing SHA256 argument for AMD64 builds.
@@ -44,6 +45,13 @@ RUN curl -fsSL -o /usr/local/bin/phpstan \
         "https://github.com/phpstan/phpstan/releases/download/${PHPSTAN_VERSION}/phpstan.phar" \
     && echo "${PHPSTAN_SHA256}  /usr/local/bin/phpstan" | sha256sum -c - \
     && chmod +x /usr/local/bin/phpstan
+
+ARG PSALM_VERSION=7.0.0
+ARG PSALM_SHA256=fdca509b0e35514d95cc4802c0165c6e499abe36ef5694bf8f254ae961fdae7f
+RUN curl -fsSL -o /usr/local/bin/psalm \
+        "https://github.com/vimeo/psalm/releases/download/${PSALM_VERSION}/psalm.phar" \
+    && echo "${PSALM_SHA256}  /usr/local/bin/psalm" | sha256sum -c - \
+    && chmod +x /usr/local/bin/psalm
 
 ARG TRIVY_VERSION=0.76.2
 ARG TRIVY_SHA256=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf

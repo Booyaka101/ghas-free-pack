@@ -51,11 +51,15 @@ const php = readJson('php.json');
 check('phpstan produced JSON output with errors', !!(php && php.totals && (php.totals.file_errors || php.totals.errors) > 0),
   php && php.totals ? JSON.stringify(php.totals) : 'missing');
 
-// (4) SARIF exists, has runs for all 4 tools, validates against the 2.1.0 schema
+// psalm: taint SARIF produced
+const psalmRaw = readJson('psalm.sarif');
+check('psalm produced SARIF output', !!(psalmRaw && Array.isArray(psalmRaw.runs) && psalmRaw.runs.length > 0));
+
+// (4) SARIF exists, has runs for all 5 tools, validates against the 2.1.0 schema
 const sarif = readJson('results.sarif');
 check('results.sarif written', !!sarif);
 const toolNames = sarif ? sarif.runs.map(r => r.tool.driver.name).sort() : [];
-check('SARIF has runs for all 4 tools', toolNames.join() === 'Hadolint,PHPStan,ShellCheck,Trivy', toolNames.join(', '));
+check('SARIF has runs for all 5 tools', toolNames.join() === 'Hadolint,PHPStan,Psalm,ShellCheck,Trivy', toolNames.join(', '));
 if (sarif) {
   const trivyRun = sarif.runs.find(r => r.tool.driver.name === 'Trivy');
   const sarifIngress = trivyRun && trivyRun.results.find(r => r.ruleId === 'AWS-0107');
@@ -77,6 +81,19 @@ if (sarif) {
   check('every result in a real file has a primaryLocationLineHash', inFiles.length > 0 && inFiles.every(lineHash),
     inFiles.filter(lineHash).length + '/' + inFiles.length);
 
+  const psalmRun = sarif.runs.find(r => r.tool.driver.name === 'Psalm');
+  const psalmTaint = psalmRun && psalmRun.results.filter(r => /^Tainted/.test(r.ruleId));
+  check('Psalm run reports only Tainted* findings as errors',
+    !!(psalmTaint && psalmTaint.length > 0 && psalmRun.results.every(r => /^Tainted/.test(r.ruleId) && r.level === 'error')),
+    psalmRun ? psalmRun.results.map(r => r.ruleId).join(', ') : 'missing');
+  check('Psalm detects TaintedSql, TaintedHtml and TaintedShell',
+    !!(psalmTaint && psalmTaint.some(r => r.ruleId === 'TaintedSql') &&
+      psalmTaint.some(r => r.ruleId === 'TaintedHtml') &&
+      psalmTaint.some(r => r.ruleId === 'TaintedShell')));
+  check('Psalm Tainted* finding has a primaryLocationLineHash fingerprint',
+    !!(psalmTaint && psalmTaint[0] && lineHash(psalmTaint[0])),
+    psalmTaint && psalmTaint[0] ? lineHash(psalmTaint[0]) : 'missing');
+
   const schema = JSON.parse(fs.readFileSync(path.join(__dirname, 'sarif-schema-2.1.0.json'), 'utf8'));
   const ajv = new Ajv({ strict: false, allErrors: true, validateFormats: false });
   const validate = ajv.compile(schema);
@@ -91,6 +108,8 @@ try { comment = fs.readFileSync(path.join(OUT, 'pr-comment.md'), 'utf8'); } catc
 check('PR comment posted to mock GitHub API', !!comment);
 check('comment contains markdown summary table', !!comment && comment.indexOf('| Rule |') !== -1);
 check('comment mentions SC2163 and DL3002', !!comment && comment.indexOf('SC2163') !== -1 && comment.indexOf('DL3002') !== -1);
+check('comment includes ### Psalm section with TaintedSql and TaintedHtml',
+  !!comment && comment.indexOf('### Psalm:') !== -1 && comment.indexOf('TaintedSql') !== -1 && comment.indexOf('TaintedHtml') !== -1);
 
 const reqs = readJson('mock-requests.json') || [];
 check('SARIF upload attempted against code-scanning API',
