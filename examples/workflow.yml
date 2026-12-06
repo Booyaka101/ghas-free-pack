@@ -23,6 +23,7 @@ jobs:
           enable-shellcheck: 'true'
           enable-hadolint: 'true'
           enable-trivy: 'true'
+          enable-psalm: 'true'
           enable-phpstan: 'false'   # opt-in: PHP projects usually want a tuned phpstan.neon
           fail-on-warning: 'false'
           github-token: ${{ github.token }}

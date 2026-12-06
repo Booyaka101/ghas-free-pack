@@ -13,6 +13,7 @@ const pin = name => name + (ARCH === 'arm64' ? '_ARM64' : '') + '_SHA256';
 const CASES = [
   [pin('HADOLINT'), ZEROS, 'computed checksum did NOT match'],
   ['PHPSTAN_SHA256', ZEROS, 'computed checksum did NOT match'],
+  ['PSALM_SHA256', ZEROS, 'computed checksum did NOT match'],
   [pin('TRIVY'), ZEROS, 'computed checksum did NOT match'],
   ['TARGETARCH', 'unsupported', 'Unsupported target architecture: unsupported'],
   // The step header echoes the unexpanded command, so match the expanded digest.

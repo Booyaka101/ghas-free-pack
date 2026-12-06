@@ -1,5 +1,5 @@
 // sarif.js: merge raw scanner output (/tmp/sc.json, /tmp/hd.json, /tmp/tv.json,
-// /tmp/php.json) into a single SARIF 2.1.0 file at /tmp/results.sarif, plus
+// /tmp/php.json, /tmp/psalm.sarif) into a single SARIF 2.1.0 file at /tmp/results.sarif, plus
 // /tmp/counts.json used by entrypoint.sh for the exit code.
 // Runs on the image's apt nodejs (Node 22 on Ubuntu 26.04).
 'use strict';
@@ -174,6 +174,88 @@ if (php && php.files) {
     return 'https://phpstan.org/error-identifiers';
   }));
   tally('PHPStan', results);
+}
+
+// --------------------------------------------------------------------- psalm
+function normalizeArtifactLocation(uri) {
+  const rel = relativize(uri);
+  if (rel.indexOf('/') === 0 || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rel)) {
+    return { uri: rel };
+  }
+  return { uri: rel, uriBaseId: '%SRCROOT%' };
+}
+
+function normalizeCodeFlows(codeFlows) {
+  if (!Array.isArray(codeFlows) || !codeFlows.length) return null;
+  return codeFlows.map(function (cf) {
+    return Object.assign({}, cf, {
+      threadFlows: (cf.threadFlows || []).map(function (tf) {
+        return Object.assign({}, tf, {
+          locations: (tf.locations || []).map(function (entry) {
+            const pl = entry && entry.location && entry.location.physicalLocation;
+            if (!pl || !pl.artifactLocation) return entry;
+            return Object.assign({}, entry, {
+              location: Object.assign({}, entry.location, {
+                physicalLocation: Object.assign({}, pl, {
+                  artifactLocation: normalizeArtifactLocation(pl.artifactLocation.uri)
+                })
+              })
+            });
+          })
+        });
+      })
+    });
+  });
+}
+
+const psalm = readJson('/tmp/psalm.sarif');
+if (psalm && Array.isArray(psalm.runs)) {
+  const ruleById = {};
+  const helpUris = {};
+  const results = [];
+  psalm.runs.forEach(function (run) {
+    const driverRules = (run.tool && run.tool.driver && Array.isArray(run.tool.driver.rules))
+      ? run.tool.driver.rules : [];
+    driverRules.forEach(function (rule) {
+      if (rule && rule.id) ruleById[rule.id] = rule;
+    });
+    (run.results || []).forEach(function (r) {
+      if (Array.isArray(r.suppressions) && r.suppressions.length > 0) return;
+      const ruleMeta = ruleById[r.ruleId] || {};
+      const ruleName = ruleMeta.name || String(r.ruleId || 'PsalmSecurity');
+      const tags = (ruleMeta.properties && Array.isArray(ruleMeta.properties.tags))
+        ? ruleMeta.properties.tags : [];
+      // Psalm 7 runs combined analysis by default; keep only security/taint issues
+      // so type-level findings do not duplicate PHPStan or fail without vendor/.
+      if (tags.indexOf('security') === -1 && ruleName.indexOf('Tainted') !== 0) return;
+      if (ruleMeta.helpUri) helpUris[ruleName] = ruleMeta.helpUri;
+      const loc = r.locations && r.locations[0] && r.locations[0].physicalLocation;
+      const uri = (loc && loc.artifactLocation && loc.artifactLocation.uri) || 'unknown';
+      const line = loc && loc.region && loc.region.startLine;
+      const level = (r.level === 'warning' || r.level === 'note') ? r.level : 'error';
+      let msg = (r.message && r.message.text) || ruleName;
+      const flows = normalizeCodeFlows(r.codeFlows);
+      const flowLocs = flows && flows[0] && flows[0].threadFlows &&
+        flows[0].threadFlows[0] && flows[0].threadFlows[0].locations;
+      if (Array.isArray(flowLocs) && flowLocs.length > 0) {
+        const srcLoc = flowLocs[0] && flowLocs[0].location && flowLocs[0].location.physicalLocation;
+        const srcUri = srcLoc && srcLoc.artifactLocation && srcLoc.artifactLocation.uri;
+        const srcLine = srcLoc && srcLoc.region && srcLoc.region.startLine;
+        const sinkUri = relativize(uri);
+        const sinkLine = Math.max(1, parseInt(line, 10) || 1);
+        if (srcUri && srcLine && (srcUri !== sinkUri || srcLine !== sinkLine)) {
+          msg += ' (source: ' + srcUri + ':' + srcLine + ')';
+        }
+      }
+      const res = makeResult(ruleName, level, msg, uri, line);
+      if (flows) res.codeFlows = flows;
+      results.push(res);
+    });
+  });
+  runs.push(makeRun('Psalm', 'https://github.com/vimeo/psalm/releases', results, function (id) {
+    return helpUris[id] || 'https://psalm.dev/docs/running_psalm/issues/' + id + '/';
+  }));
+  tally('Psalm', results);
 }
 
 addFingerprints(runs, WORKSPACE);

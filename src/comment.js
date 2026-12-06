@@ -111,7 +111,7 @@ function buildMarkdown(sarif) {
   lines.push('---');
   lines.push('_Free scanning for **Shell/Bash, Dockerfiles, Terraform HCL and PHP**, the file types GitHub’s' +
     ' AI security detections only cover with paid Advanced Security ·' +
-    ' powered by ShellCheck, Hadolint, Trivy and PHPStan._');
+    ' powered by ShellCheck, Hadolint, Trivy, Psalm and PHPStan._');
   return lines.join('\n');
 }
 
