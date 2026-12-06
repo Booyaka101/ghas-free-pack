@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 - 2026-12-06
+
+### Added
+
+- PHP security taint analysis with Psalm 7.0.0 (`enable-psalm`, on by default). Detects tainted data flows to SQL, HTML/XSS, shell execution, SSRF, file, eval, unserialize and other sinks without requiring Composer dependencies or writing to the workspace.
+- New input `enable-psalm` (default `'true'`). Uses a repository `psalm.xml` or `psalm.xml.dist` when present (falling back to an ephemeral taint-only config if the repo config fails on a missing autoloader), filters Psalm output strictly to security/taint rules so type-level issues do not duplicate PHPStan or fail builds when `vendor/` is absent, and preserves normalized `codeFlows` with `%SRCROOT%` URIs in the merged SARIF.
+- Psalm `psalm.phar` 7.0.0 is SHA-256 pinned in `Dockerfile` (GPG signature verified against `54F5DF0E979A94C40DEDE5E599BF4D9A33D65E1E` when set), checked in `test/tamper-check.js` and `test/platform-checks.js`, and covered by taint fixtures and regression tests in `test/fixtures/php/vulnerable.php`, `test/assert.js` and `test/image-checks.js`.
+
 ## 1.3.0 - 2026-11-03
 
 ### Added
