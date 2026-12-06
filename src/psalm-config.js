@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const ws = process.argv[2] || process.cwd();
+const ws = path.resolve(process.argv[2] || process.cwd());
 const out = process.argv[3] || '/tmp/psalm.xml';
 const skip = new Set(['.git', 'node_modules', 'vendor', '.terraform']);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

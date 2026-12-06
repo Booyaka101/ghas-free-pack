@@ -92,20 +92,54 @@ check('Psalm skips vendor/ and exits 0 on clean PHP code',
   psalmCleanRuns.length === 1 && psalmCleanRuns[0].tool.driver.name === 'Psalm' &&
   psalmCleanRuns[0].results.length === 0);
 
-// Repo psalm.xml pointing at a missing vendor/autoload.php falls back cleanly.
+// Valid repo psalm.xml scoping <projectFiles> to src/ is respected without falling back.
+const psalmCfgWs = freshOutDir('psalm-cfg-ws');
+const psalmCfgOut = freshOutDir('psalm-cfg-out');
+fs.mkdirSync(path.join(psalmCfgWs, 'src'), { recursive: true });
+fs.mkdirSync(path.join(psalmCfgWs, 'ignored'), { recursive: true });
+fs.writeFileSync(path.join(psalmCfgWs, 'psalm.xml'),
+  '<?xml version="1.0"?>\n<psalm errorLevel="8" findUnusedCode="false"><projectFiles><directory name="src" /></projectFiles></psalm>\n');
+fs.writeFileSync(path.join(psalmCfgWs, 'src', 'ok.php'),
+  "<?php\ndeclare(strict_types=1);\necho htmlspecialchars((string)($_GET['name'] ?? ''), ENT_QUOTES, 'UTF-8');\n");
+fs.writeFileSync(path.join(psalmCfgWs, 'ignored', 'bad.php'),
+  "<?php\necho $_GET['bad'];\n");
+const psalmCfg = run(psalmCfgWs, { 'ENABLE-TRIVY': 'false', 'ENABLE-PSALM': 'true' }, psalmCfgOut);
+let psalmCfgRuns = [];
+try {
+  psalmCfgRuns = JSON.parse(fs.readFileSync(path.join(psalmCfgOut, 'results.sarif'), 'utf8')).runs;
+} catch (e) { /* checked below */ }
+check('valid repo psalm.xml is respected without fallback',
+  psalmCfg.psalmRan && psalmCfg.status === 0 &&
+  psalmCfg.log.indexOf('retrying with ephemeral taint-only config') === -1 &&
+  psalmCfgRuns.length === 1 && psalmCfgRuns[0].tool.driver.name === 'Psalm' &&
+  psalmCfgRuns[0].results.length === 0);
+
+// Repo psalm.xml pointing at a missing vendor/autoload.php falls back cleanly,
+// and cross-line taint flows preserve source:line context and valid SARIF codeFlows.
 const psalmFallbackWs = freshOutDir('psalm-fallback-ws');
 const psalmFallbackOut = freshOutDir('psalm-fallback-out');
 fs.writeFileSync(path.join(psalmFallbackWs, 'psalm.xml'),
   '<?xml version="1.0"?>\n<psalm autoloader="vendor/autoload.php"><projectFiles><directory name="." /></projectFiles></psalm>\n');
 fs.writeFileSync(path.join(psalmFallbackWs, 'sqli.php'),
-  "<?php\n$c = mysqli_connect('localhost', 'u', 'p', 'd');\nif ($c) { mysqli_query($c, 'SELECT * FROM t WHERE id=' . $_GET['id']); }\n");
+  "<?php\n$id = $_GET['id'];\n$c = mysqli_connect('localhost', 'u', 'p', 'd');\nif ($c) { mysqli_query($c, 'SELECT * FROM t WHERE id=' . $id); }\n");
 const psalmFallback = run(psalmFallbackWs, { 'ENABLE-TRIVY': 'false', 'ENABLE-PSALM': 'true' }, psalmFallbackOut);
+const fallbackSarifPath = path.join(psalmFallbackOut, 'results.sarif');
 let psalmFallbackResults = [];
 try {
-  psalmFallbackResults = JSON.parse(fs.readFileSync(path.join(psalmFallbackOut, 'results.sarif'), 'utf8')).runs[0].results;
+  psalmFallbackResults = JSON.parse(fs.readFileSync(fallbackSarifPath, 'utf8')).runs[0].results;
 } catch (e) { /* checked below */ }
+const sqliResult = psalmFallbackResults.find(r => r.ruleId === 'TaintedSql');
+const sqliFlowLocs = sqliResult && sqliResult.codeFlows && sqliResult.codeFlows[0] &&
+  sqliResult.codeFlows[0].threadFlows && sqliResult.codeFlows[0].threadFlows[0] &&
+  sqliResult.codeFlows[0].threadFlows[0].locations;
+const sarifValid = spawnSync(process.execPath, [path.join(__dirname, 'validate-sarif.js'), fallbackSarifPath], { encoding: 'utf8' });
 check('Psalm falls back to ephemeral taint config when repo psalm.xml autoloader is missing',
-  psalmFallback.status === 1 && psalmFallbackResults.some(r => r.ruleId === 'TaintedSql'));
+  psalmFallback.status === 1 && !!sqliResult);
+check('cross-line taint flow includes source line and normalized %SRCROOT% codeFlows',
+  !!(sqliResult && sqliResult.message && sqliResult.message.text.indexOf('(source: sqli.php:2)') !== -1 &&
+    Array.isArray(sqliFlowLocs) && sqliFlowLocs.length > 0 &&
+    sqliFlowLocs.every(l => l.location.physicalLocation.artifactLocation.uriBaseId === '%SRCROOT%') &&
+    sarifValid.status === 0));
 
 const moduleOut = freshOutDir('module');
 run('module-fixture', {}, moduleOut);

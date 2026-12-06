@@ -177,6 +177,14 @@ if (php && php.files) {
 }
 
 // --------------------------------------------------------------------- psalm
+function normalizeArtifactLocation(uri) {
+  const rel = relativize(uri);
+  if (rel.indexOf('/') === 0 || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rel)) {
+    return { uri: rel };
+  }
+  return { uri: rel, uriBaseId: '%SRCROOT%' };
+}
+
 function normalizeCodeFlows(codeFlows) {
   if (!Array.isArray(codeFlows) || !codeFlows.length) return null;
   return codeFlows.map(function (cf) {
@@ -189,7 +197,7 @@ function normalizeCodeFlows(codeFlows) {
             return Object.assign({}, entry, {
               location: Object.assign({}, entry.location, {
                 physicalLocation: Object.assign({}, pl, {
-                  artifactLocation: { uri: relativize(pl.artifactLocation.uri), uriBaseId: '%SRCROOT%' }
+                  artifactLocation: normalizeArtifactLocation(pl.artifactLocation.uri)
                 })
               })
             });
