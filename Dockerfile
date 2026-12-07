@@ -24,10 +24,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # GPG-signed release (PHPStan Bot, CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0),
 # Psalm's from its GPG-signed release (54F5DF0E979A94C40DEDE5E599BF4D9A33D65E1E).
 
-ARG HADOLINT_VERSION=2.15.1
+ARG HADOLINT_VERSION=2.16.1
 # Keep the existing SHA256 argument for AMD64 builds.
-ARG HADOLINT_SHA256=c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507
-ARG HADOLINT_ARM64_SHA256=f6198ef8090f404dbb771abfee086eb8c48ac177f30da7fd3510aca35b344b5d
+ARG HADOLINT_SHA256=a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244
+ARG HADOLINT_ARM64_SHA256=1456de767eff1cdd566a4a2f73d600f98d9f7af7e010212de98b40a02e02802e
 ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
         amd64) asset=x86_64; checksum="${HADOLINT_SHA256}" ;; \
@@ -39,8 +39,8 @@ RUN case "${TARGETARCH}" in \
     && echo "${checksum}  /usr/local/bin/hadolint" | sha256sum -c - \
     && chmod +x /usr/local/bin/hadolint
 
-ARG PHPSTAN_VERSION=2.3.7
-ARG PHPSTAN_SHA256=87fa9aa451bb9b61d7c65d40ec7d14d5bab67e3ad74ce75a09b3140d6f22631a
+ARG PHPSTAN_VERSION=2.4.0
+ARG PHPSTAN_SHA256=1c11abdb3f030d51decea6c533be6d1f7145c672a06bb1213e466857c2a57b76
 RUN curl -fsSL -o /usr/local/bin/phpstan \
         "https://github.com/phpstan/phpstan/releases/download/${PHPSTAN_VERSION}/phpstan.phar" \
     && echo "${PHPSTAN_SHA256}  /usr/local/bin/phpstan" | sha256sum -c - \
@@ -53,9 +53,9 @@ RUN curl -fsSL -o /usr/local/bin/psalm \
     && echo "${PSALM_SHA256}  /usr/local/bin/psalm" | sha256sum -c - \
     && chmod +x /usr/local/bin/psalm
 
-ARG TRIVY_VERSION=0.76.2
-ARG TRIVY_SHA256=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-ARG TRIVY_ARM64_SHA256=ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
+ARG TRIVY_VERSION=0.77.0
+ARG TRIVY_SHA256=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+ARG TRIVY_ARM64_SHA256=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
 RUN case "${TARGETARCH}" in \
         amd64) asset=64bit; checksum="${TRIVY_SHA256}" ;; \
         arm64) asset=ARM64; checksum="${TRIVY_ARM64_SHA256}" ;; \
