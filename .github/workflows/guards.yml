@@ -7,6 +7,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      use-refreshed-pins:
+        description: Overlay refreshed Dockerfile and README from the refreshed-pins artifact
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
@@ -19,6 +26,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Apply verified scanner pins from refresh job
+        if: ${{ inputs.use-refreshed-pins == true }}
+        uses: actions/download-artifact@v8
+        with:
+          name: refreshed-pins
+          path: .
 
       - uses: actions/setup-node@v7
         with:

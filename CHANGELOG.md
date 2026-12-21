@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1 - 2026-12-21
+
+### Changed
+
+- Refreshed Trivy from 0.76.2 to 0.77.0 (`gh release verify-asset` verified against `v0.77.0`), Hadolint from 2.15.1 to 2.17.0 (verified against `checksums.sha256` and release asset digests), and PHPStan from 2.3.7 to 2.4.0 (GPG signature verified against `CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0`).
+- Automated `pin-freshness.yml` with `scripts/refresh-pins.js` to verify new upstream scanner releases, open or update a pull request on `chore/refresh-scanner-pins`, run the full AMD64/ARM64 CI and Guards workflows via `workflow_call`, and squash-merge when checks pass. PRs that fail verification checks stay open with a failure comment.
+
 ## 1.4.0 - 2026-12-06
 
 ### Added

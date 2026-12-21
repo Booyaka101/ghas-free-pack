@@ -80,7 +80,7 @@ Trivy, Hadolint, Psalm and PHPStan are pinned to a version and checked against a
 
 The scanners and Trivy's checks are baked into the image, so the rule set only changes when this action ships a release. An upstream checks update, good or bad, can't reach your pipeline between releases.
 
-Dependabot can't bump Dockerfile ARGs, so a weekly workflow (`.github/workflows/pin-freshness.yml`) goes red when upstream has a newer release than a pin.
+Dependabot can't bump Dockerfile ARGs, so a weekly workflow (`.github/workflows/pin-freshness.yml`) verifies new upstream releases, opens a pull request, runs the full AMD64/ARM64 CI and Guards suites, and squash-merges when checks pass. If verification or tests fail, the PR stays open for review.
 
 ## How it works
 
