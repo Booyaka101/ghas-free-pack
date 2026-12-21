@@ -83,6 +83,17 @@ jobs:
             echo "title=$title"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Upload verified Dockerfile and README for CI verification
+        if: steps.pr.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: refreshed-pins
+          path: |
+            Dockerfile
+            README.md
+          retention-days: 1
+          if-no-files-found: error
+
   ci:
     needs: refresh
     if: needs.refresh.outputs.changed == 'true'
@@ -90,7 +101,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
     with:
-      ref: ${{ needs.refresh.outputs.head_sha }}
+      use-refreshed-pins: true
 
   guards:
     needs: refresh
@@ -99,7 +110,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/guards.yml
     with:
-      ref: ${{ needs.refresh.outputs.head_sha }}
+      use-refreshed-pins: true
 
   merge:
     needs: [refresh, ci, guards]

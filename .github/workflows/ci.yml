@@ -11,11 +11,11 @@ on:
   pull_request:
   workflow_call:
     inputs:
-      ref:
-        description: Commit or branch ref to verify
+      use-refreshed-pins:
+        description: Overlay refreshed Dockerfile and README from the refreshed-pins artifact
         required: false
-        type: string
-        default: ''
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -34,8 +34,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Apply verified scanner pins from refresh job
+        if: ${{ inputs.use-refreshed-pins == true }}
+        uses: actions/download-artifact@v8
         with:
-          ref: ${{ inputs.ref || '' }}
+          name: refreshed-pins
+          path: .
 
       # Our own tool. Locks the runner image's tool versions and diffs them when
       # GitHub bumps the image — including when a floating label like
