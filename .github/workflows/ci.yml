@@ -9,6 +9,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit or branch ref to verify
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -27,6 +34,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       # Our own tool. Locks the runner image's tool versions and diffs them when
       # GitHub bumps the image — including when a floating label like
@@ -47,8 +56,8 @@ jobs:
         working-directory: test
         run: npm ci
 
-      - name: Manifest validation regression tests
-        run: node --test test/manifest-checks.test.js
+      - name: Manifest and pin-refresh regression tests
+        run: node --test test/manifest-checks.test.js test/refresh-pins.test.js
 
       - name: Build the action image
         run: docker build -t ghas-free-pack:local .
