@@ -73,7 +73,7 @@ Trivy, Hadolint, Psalm and PHPStan are pinned to a version and checked against a
 |---------|---------|--------|
 | Trivy | 0.77.0 | GitHub release tarball, digest from the Sigstore-signed `checksums.txt` |
 | Trivy checks | 2.3.1 | `mirror.gcr.io/aquasec/trivy-checks`, pinned by OCI digest and baked into the image |
-| Hadolint | 2.16.1 | GitHub release binary, digest from the release's `checksums.sha256` |
+| Hadolint | 2.17.0 | GitHub release binary, digest from the release's `checksums.sha256` |
 | Psalm | 7.0.0 | GitHub release `psalm.phar`, GPG signature checked when the pin was set |
 | PHPStan | 2.4.0 | GitHub release `phpstan.phar`, GPG signature checked when the pin was set |
 | ShellCheck | 0.11.0 | Ubuntu 26.04 apt archive (signed by Ubuntu), not pinned |
