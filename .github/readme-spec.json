@@ -1,0 +1,142 @@
+{
+  "title": "ghas-free-pack",
+  "repo_slug": "ghas-free-pack",
+  "category": "CI / SECURITY",
+  "meta_right": "v1.4.1 · DOCKER · MIT",
+  "tagline": "Free security scanning for Shell, Dockerfiles, Terraform HCL and PHP with unified SARIF output.",
+  "schematic": "lint",
+  "status": "ok",
+  "metrics": [
+    [
+      "SCANNERS",
+      "5 OSS / SHA-PINNED"
+    ],
+    [
+      "ECOSYSTEMS",
+      "SH, DOCKER, TF, PHP"
+    ],
+    [
+      "OUTPUT",
+      "SARIF 2.1.0 REPORT"
+    ],
+    [
+      "PLATFORMS",
+      "LINUX AMD64 + ARM64"
+    ]
+  ],
+  "buttons": [
+    {
+      "label": "QUICK START",
+      "primary": true
+    },
+    {
+      "label": "PINNED SCANNERS"
+    },
+    {
+      "label": "RELEASE v1.4.1"
+    }
+  ],
+  "pipeline": [
+    {
+      "title": "Discover",
+      "lines": [
+        "Find sh, tf, php, df",
+        "Prune vendor & .git"
+      ]
+    },
+    {
+      "title": "Scan",
+      "lines": [
+        "ShellCheck + Hadolint",
+        "Trivy + Psalm/PHPStan"
+      ]
+    },
+    {
+      "title": "Merge SARIF",
+      "lines": [
+        "SARIF 2.1.0 unified",
+        "Line-hash fingerprints"
+      ],
+      "accent": true
+    },
+    {
+      "title": "Report",
+      "lines": [
+        "PR comment in place",
+        "Step summary + upload"
+      ]
+    },
+    {
+      "title": "Gate",
+      "lines": [
+        "Exit 1 on errors",
+        "Optional warn fail"
+      ]
+    }
+  ],
+  "telemetry_chart": {
+    "subtitle": "V1.4.1 / VERIFIED ACTION SPEC",
+    "rows": [
+      {
+        "label": "GHAS-gated ecosystems",
+        "pct": 1.0,
+        "value": "4 / 4 covered",
+        "tone": "forest"
+      },
+      {
+        "label": "SHA-256 pinned tools",
+        "pct": 0.8,
+        "value": "4 / 5 (+apt signed)",
+        "tone": "accent"
+      },
+      {
+        "label": "Enabled by default",
+        "pct": 0.8,
+        "value": "4 / 5 (PHPStan opt-in)",
+        "tone": "neutral"
+      },
+      {
+        "label": "Linux image targets",
+        "pct": 1.0,
+        "value": "amd64 + arm64 GHCR",
+        "tone": "forest"
+      }
+    ]
+  },
+  "demo": {
+    "title": "ghas-free-pack · local harness",
+    "lines": [
+      {
+        "kind": "cmd",
+        "text": "cd test; .\\run-local.ps1"
+      },
+      {
+        "kind": "out",
+        "text": "ghas-free-pack: scanning /github/workspace"
+      },
+      {
+        "kind": "dim",
+        "text": "shellcheck: 1 | hadolint: 1 | trivy: 1 | psalm: 1 | phpstan: 1"
+      },
+      {
+        "kind": "accent",
+        "text": "findings: SC2163, DL3002, AWS-0107, TaintedSql, TaintedHtml, TaintedShell"
+      },
+      {
+        "kind": "ok",
+        "text": "PASS - AWS-0107 fingerprint matches codeql-action  [cf7a5dc46f9bab14:1]"
+      },
+      {
+        "kind": "ok",
+        "text": "PASS - SARIF validates against SARIF 2.1.0 JSON schema  [ajv draft-07]"
+      },
+      {
+        "kind": "ok",
+        "text": "RESULT: all checks passed"
+      }
+    ]
+  },
+  "telemetry": {
+    "github_release": true
+  }
+}
