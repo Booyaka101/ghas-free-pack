@@ -24,10 +24,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # GPG-signed release (PHPStan Bot, CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0),
 # Psalm's from its GPG-signed release (54F5DF0E979A94C40DEDE5E599BF4D9A33D65E1E).
 
-ARG HADOLINT_VERSION=2.17.0
+ARG HADOLINT_VERSION=2.18.0
 # Keep the existing SHA256 argument for AMD64 builds.
-ARG HADOLINT_SHA256=f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3
-ARG HADOLINT_ARM64_SHA256=10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf
+ARG HADOLINT_SHA256=5b4c1223c8490760ac79cc6993233a265c6f939ebd76c6abe86b4780b4753c68
+ARG HADOLINT_ARM64_SHA256=61f3c19cecbc4f68966210e2af62add08648b7d321ef60e92f3710b8834cce3f
 ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
         amd64) asset=x86_64; checksum="${HADOLINT_SHA256}" ;; \
@@ -39,8 +39,8 @@ RUN case "${TARGETARCH}" in \
     && echo "${checksum}  /usr/local/bin/hadolint" | sha256sum -c - \
     && chmod +x /usr/local/bin/hadolint
 
-ARG PHPSTAN_VERSION=2.4.0
-ARG PHPSTAN_SHA256=1c11abdb3f030d51decea6c533be6d1f7145c672a06bb1213e466857c2a57b76
+ARG PHPSTAN_VERSION=2.4.1
+ARG PHPSTAN_SHA256=cffaef13a39181cf196706da6540a9a987430306716044860cb04677d5406690
 RUN curl -fsSL -o /usr/local/bin/phpstan \
         "https://github.com/phpstan/phpstan/releases/download/${PHPSTAN_VERSION}/phpstan.phar" \
     && echo "${PHPSTAN_SHA256}  /usr/local/bin/phpstan" | sha256sum -c - \
