@@ -53,7 +53,7 @@ function request(method, url, body, extraHeaders) {
 
 function mdEscape(s) {
   return String(s)
-    .replace(/\r?\n/g, ' ')
+    .replace(/\r\n|\r|\n/g, ' ')
     .slice(0, 300)
     .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|');
