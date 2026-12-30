@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.2 - 2026-12-30
+
+### Fixed
+
+- Escaped backslashes before pipes in `mdEscape` (`src/comment.js`), normalized lone carriage returns, and truncated before escaping so long findings cannot end in a dangling backslash before a table delimiter.
+
+### Changed
+
+- Includes the verified Hadolint and PHPStan pin refresh from #28.
+
 ## 1.4.1 - 2026-12-21
 
 ### Changed

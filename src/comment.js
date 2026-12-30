@@ -52,7 +52,11 @@ function request(method, url, body, extraHeaders) {
 }
 
 function mdEscape(s) {
-  return String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, 300);
+  return String(s)
+    .replace(/\r\n|\r|\n/g, ' ')
+    .slice(0, 300)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|');
 }
 
 function buildMarkdown(sarif) {
