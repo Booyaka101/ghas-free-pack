@@ -15,10 +15,10 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
     <img alt="Pinned Scanners" src=".github/assets/btn-2-dark.svg" height="34">
   </picture></a>&nbsp;
-  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.4.1"><picture>
+  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.4.2"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-3-light.svg">
-    <img alt="Release v1.4.1" src=".github/assets/btn-3-dark.svg" height="34">
+    <img alt="Release v1.4.2" src=".github/assets/btn-3-dark.svg" height="34">
   </picture></a>
 </p>
 
