@@ -126,8 +126,8 @@ Sample security taint findings flagged at `error` level by Psalm from `test/fixt
 The action is a Docker container (`ubuntu:26.04`) with the scanners installed at image build. At run time `entrypoint.sh`:
 
 1. finds the relevant files and runs each enabled scanner with structured output (`/tmp/sc.json`, `/tmp/hd.json`, `/tmp/tv.json`, `/tmp/psalm.sarif`, `/tmp/php.json`);
-2. `src/sarif.js` merges them into one SARIF 2.1.0 file, one run per tool, with `helpUri` rule links and severities mapped to `error`/`warning`/`note` (Trivy CRITICAL and HIGH are errors, MEDIUM is a warning, LOW is a note; Psalm keeps security/taint rules such as `TaintedSql`, `TaintedHtml` and `TaintedShell` at error level). Each result gets the same `primaryLocationLineHash` fingerprint `upload-sarif` would add, so alerts track their code across commits instead of duplicating;
-3. `src/comment.js` renders the summary, posts or updates the PR comment, writes the step summary, and uploads the SARIF to code scanning;
+2. `src/sarif.ts` (compiled into `dist/src/sarif.js`) merges them into one SARIF 2.1.0 file, one run per tool, with `helpUri` rule links and severities mapped to `error`/`warning`/`note` (Trivy CRITICAL and HIGH are errors, MEDIUM is a warning, LOW is a note; Psalm keeps security/taint rules such as `TaintedSql`, `TaintedHtml` and `TaintedShell` at error level). Each result gets the same `primaryLocationLineHash` fingerprint `upload-sarif` would add, so alerts track their code across commits instead of duplicating;
+3. `src/comment.ts` (compiled into `dist/src/comment.js`) renders the summary, posts or updates the PR comment, writes the step summary, and uploads the SARIF to code scanning;
 4. the exit code comes from the totals: any error fails the step, and `fail-on-warning: 'true'` extends that to warnings.
 
 <picture>
@@ -228,31 +228,33 @@ See [CHANGELOG.md](CHANGELOG.md) for rule ID and severity differences between tf
 Requires Docker Desktop and Node:
 
 ```powershell
-cd test
-npm install          # ajv, for SARIF schema validation
-.\run-local.ps1
+npm ci               # TypeScript compiler, Node types, and ajv for SARIF schema validation
+npm run typecheck
+npm run build
+.\test\run-local.ps1
 ```
 
-This builds the image and runs it against `test/fixtures/` (deliberately vulnerable Shell, Dockerfile, Terraform, and PHP files) with a mocked GitHub API (`test/mock-github.js`). Then:
+This builds the image and runs it against `test/fixtures/` (deliberately vulnerable Shell, Dockerfile, Terraform, and PHP files) with a mocked GitHub API (`test/mock-github.ts`). Then:
 
-- `assert.js` checks the acceptance criteria: Hadolint `DL3002`, ShellCheck `SC2163`, the open SSH ingress flagged by Trivy as `AWS-0107` at HIGH and reported as an error, Trivy's findings matching the recording in `test/fixtures/trivy.json`, Psalm taint detections (`TaintedSql`, `TaintedHtml`, `TaintedShell`), fingerprints matching codeql-action's, and a posted PR comment with the summary table;
-- `validate-sarif.js` validates the SARIF against the official 2.1.0 JSON schema;
-- `image-checks.js` runs the image offline with `HOME=/github/home` as GitHub does, and checks the `enable-tfsec` alias, that the baked checks bundle is used, the module-call reporting (`test/module-fixture/`), `vendor/` skipping, Psalm's read-only and missing-autoloader fallback paths, shebang and `.tofu` discovery, `exclude-paths`, inline annotations, offline `git diff` fallback, `push` fallback, and docs-only empty SARIF;
-- `pr-diff-check.js` runs the worked PR-diff example against `test/mock-github.js` (`/pulls/42/files` and HTTP 403 SARIF upload) to confirm changed-file filtering, PR comment scope headers, and inline annotations;
-- `tamper-check.js` rebuilds the image with each pinned digest replaced by zeros and expects every build to fail;
-- `platform-checks.js` checks the image architecture, Node runtime architecture, and executes all five scanners offline. CI runs the full harness on native AMD64 and ARM64 Linux runners, including architecture-specific tampered pins.
-- `filters-and-annotations.test.js` runs unit and integration tests for glob matching, shebang probing, annotation escaping/capping, GitHub API pagination, and `git diff` filtering.
+- `assert.ts` checks the acceptance criteria: Hadolint `DL3002`, ShellCheck `SC2163`, the open SSH ingress flagged by Trivy as `AWS-0107` at HIGH and reported as an error, Trivy's findings matching the recording in `test/fixtures/trivy.json`, Psalm taint detections (`TaintedSql`, `TaintedHtml`, `TaintedShell`), fingerprints matching codeql-action's, and a posted PR comment with the summary table;
+- `validate-sarif.ts` validates the SARIF against the official 2.1.0 JSON schema;
+- `image-checks.ts` runs the image offline with `HOME=/github/home` as GitHub does, and checks the `enable-tfsec` alias, that the baked checks bundle is used, the module-call reporting (`test/module-fixture/`), `vendor/` skipping, Psalm's read-only and missing-autoloader fallback paths, shebang and `.tofu` discovery, `exclude-paths`, inline annotations, offline `git diff` fallback, `push` fallback, and docs-only empty SARIF;
+- `pr-diff-check.ts` runs the worked PR-diff example against `test/mock-github.ts` (`/pulls/42/files` and HTTP 403 SARIF upload) to confirm changed-file filtering, PR comment scope headers, and inline annotations;
+- `tamper-check.ts` rebuilds the image with each pinned digest replaced by zeros and expects every build to fail;
+- `platform-checks.ts` checks the image architecture, Node runtime architecture, and executes all five scanners offline. CI runs the full harness on native AMD64 and ARM64 Linux runners, including architecture-specific tampered pins.
+- `filters-and-annotations.test.ts` runs unit and integration tests for glob matching, shebang probing, annotation escaping/capping, GitHub API pagination, and `git diff` filtering.
 
 For a local ARM64 cross-build on an AMD64 Docker Desktop host:
 
 ```powershell
+npm run build:test
 docker build --platform linux/arm64 -t ghas-free-pack:arm64 .
-node test/platform-checks.js ghas-free-pack:arm64 arm64
-node test/image-checks.js ghas-free-pack:arm64
-node test/tamper-check.js arm64
+node dist-test/test/platform-checks.js ghas-free-pack:arm64 arm64
+node dist-test/test/image-checks.js ghas-free-pack:arm64
+node dist-test/test/tamper-check.js arm64
 ```
 
-Cross-building requires ARM64 emulation (included in Docker Desktop). Release publishing uses Buildx to push `linux/amd64` and `linux/arm64` together. Hadolint and Trivy have separate committed SHA-256 pins per architecture; the PHPStan and Psalm PHARs and the pinned Trivy checks bundle are shared. No checksum is fetched at build time. After pushing, publishing verifies the immutable image digest contains exactly one Linux manifest per supported architecture, allowing Buildx attestations. Run `node --test test/manifest-checks.test.js` for the manifest validator's regression tests. This post-push check reports failures but cannot undo a push.
+Cross-building requires ARM64 emulation (included in Docker Desktop). Release publishing uses Buildx to push `linux/amd64` and `linux/arm64` together. Hadolint and Trivy have separate committed SHA-256 pins per architecture; the PHPStan and Psalm PHARs and the pinned Trivy checks bundle are shared. No checksum is fetched at build time. After pushing, publishing verifies the immutable image digest contains exactly one Linux manifest per supported architecture, allowing Buildx attestations. Run `npm test` for the manifest validator, filter, annotation, and pin-refresh regression tests. This post-push check reports failures but cannot undo a push.
 
 Artifacts land in `test/out/`. CI runs the same steps on every pull request.
 

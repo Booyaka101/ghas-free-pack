@@ -1,12 +1,10 @@
-'use strict';
+import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-const crypto = require('crypto');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFileSync } = require('child_process');
-
-const PHPSTAN_GPG_FPR = 'CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0';
+export const PHPSTAN_GPG_FPR = 'CA7C2C7A30C8E8E1274A847651C67305FFC2E5C0';
 const PHPSTAN_KEY_URLS = [
   `https://keys.openpgp.org/vks/v1/by-fingerprint/${PHPSTAN_GPG_FPR}`,
   `https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x${PHPSTAN_GPG_FPR}`
@@ -14,6 +12,7 @@ const PHPSTAN_KEY_URLS = [
 const TRIVY_CHECKS_REPO = 'mirror.gcr.io/aquasec/trivy-checks';
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const OCI_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+
 const PIN_KEYS = [
   'TRIVY_VERSION',
   'TRIVY_SHA256',
@@ -24,14 +23,72 @@ const PIN_KEYS = [
   'PHPSTAN_VERSION',
   'PHPSTAN_SHA256',
   'TRIVY_CHECKS_DIGEST'
-];
+] as const;
 
-function escapeRegex(value) {
+export type PinKey = (typeof PIN_KEYS)[number];
+export type PinsMap = Record<PinKey, string>;
+
+export interface ReleaseAsset {
+  name: string;
+  digest?: string;
+}
+
+export interface ReleaseInfo {
+  repo: string;
+  tagName: string;
+  version: string;
+  assets: ReleaseAsset[];
+}
+
+export interface DualArchUpdate {
+  version: string;
+  amd64Sha256: string;
+  arm64Sha256: string;
+}
+
+export interface SingleArtifactUpdate {
+  version: string;
+  sha256: string;
+}
+
+export interface TrivyChecksUpdate {
+  version: string;
+  digest: string;
+}
+
+export interface PinUpdates {
+  trivy?: DualArchUpdate;
+  hadolint?: DualArchUpdate;
+  phpstan?: SingleArtifactUpdate;
+  trivyChecks?: TrivyChecksUpdate;
+}
+
+export interface PinChange {
+  scanner: string;
+  from: string;
+  to: string;
+  version?: string;
+  verification: string;
+  digests?: Record<string, string>;
+}
+
+export interface ApplyUpdatesResult {
+  dockerfile: string;
+  readme: string;
+  changes: PinChange[];
+}
+
+interface CliOptions {
+  checkOnly: boolean;
+  outputJson: string | null;
+}
+
+function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function readPins(dockerfileText) {
-  const pins = {};
+export function readPins(dockerfileText: string): PinsMap {
+  const pins = {} as PinsMap;
   for (const key of PIN_KEYS) {
     const match = dockerfileText.match(new RegExp(`^ARG ${key}=(\\S+)$`, 'm'));
     if (!match) {
@@ -42,8 +99,8 @@ function readPins(dockerfileText) {
   return pins;
 }
 
-function parseChecksums(text) {
-  const map = new Map();
+export function parseChecksums(text: string): Map<string, string> {
+  const map = new Map<string, string>();
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -60,7 +117,7 @@ function parseChecksums(text) {
   return map;
 }
 
-function verifyValidsig(gpgStatusText, expectedFingerprint) {
+export function verifyValidsig(gpgStatusText: string, expectedFingerprint: string): boolean {
   const target = expectedFingerprint.toUpperCase();
   for (const line of gpgStatusText.split(/\r?\n/)) {
     const parts = line.trim().split(/\s+/);
@@ -74,7 +131,7 @@ function verifyValidsig(gpgStatusText, expectedFingerprint) {
   throw new Error(`No VALIDSIG status line matched fingerprint ${target}`);
 }
 
-function replaceExactlyOnce(text, regex, replacement, label) {
+function replaceExactlyOnce(text: string, regex: RegExp, replacement: string, label: string): string {
   const global = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : regex.flags + 'g');
   const matches = text.match(global);
   if (!matches || matches.length !== 1) {
@@ -83,7 +140,7 @@ function replaceExactlyOnce(text, regex, replacement, label) {
   return text.replace(regex, replacement);
 }
 
-function setArg(text, name, value) {
+function setArg(text: string, name: string, value: string): string {
   return replaceExactlyOnce(
     text,
     new RegExp(`^ARG ${escapeRegex(name)}=\\S+$`, 'm'),
@@ -92,7 +149,7 @@ function setArg(text, name, value) {
   );
 }
 
-function setReadmeRow(text, label, version) {
+function setReadmeRow(text: string, label: string, version: string): string {
   return replaceExactlyOnce(
     text,
     new RegExp(`^(\\| ${escapeRegex(label)} \\| )([^|]+?)( \\|)`, 'm'),
@@ -101,11 +158,15 @@ function setReadmeRow(text, label, version) {
   );
 }
 
-function applyUpdates(dockerfileText, readmeText, updates) {
+export function applyUpdates(
+  dockerfileText: string,
+  readmeText: string,
+  updates: PinUpdates
+): ApplyUpdatesResult {
   const current = readPins(dockerfileText);
   let dockerfile = dockerfileText;
   let readme = readmeText;
-  const changes = [];
+  const changes: PinChange[] = [];
 
   if (updates.trivy && updates.trivy.version !== current.TRIVY_VERSION) {
     dockerfile = setArg(dockerfile, 'TRIVY_VERSION', updates.trivy.version);
@@ -180,23 +241,23 @@ function applyUpdates(dockerfileText, readmeText, updates) {
   return { dockerfile, readme, changes };
 }
 
-function joinNames(names) {
+function joinNames(names: string[]): string {
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-function formatCommitTitle(changes) {
+export function formatCommitTitle(changes: PinChange[]): string {
   if (changes.length === 0) return '';
   if (changes.length === 1) {
     const item = changes[0];
     const target = item.version || item.to;
     return `fix: refresh verified ${item.scanner} pin to ${target}`;
   }
-  return `fix: refresh verified ${joinNames(changes.map(c => c.scanner))} pins`;
+  return `fix: refresh verified ${joinNames(changes.map((c) => c.scanner))} pins`;
 }
 
-function formatPrBody(changes) {
+export function formatPrBody(changes: PinChange[]): string {
   const lines = [
     'Automated scanner pin refresh from `pin-freshness.yml`.',
     '',
@@ -216,17 +277,21 @@ function formatPrBody(changes) {
   return lines.join('\n') + '\n';
 }
 
-function run(cmd, args, options) {
-  return execFileSync(cmd, args, Object.assign({ encoding: 'utf8' }, options));
+function run(
+  cmd: string,
+  args: string[],
+  options?: Omit<ExecFileSyncOptionsWithStringEncoding, 'encoding'>
+): string {
+  return execFileSync(cmd, args, { ...options, encoding: 'utf8' });
 }
 
-function sleepMs(ms) {
+function sleepMs(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function fetchRelease(repo) {
+function fetchRelease(repo: string): ReleaseInfo {
   const raw = run('gh', ['release', 'view', '-R', repo, '--json', 'tagName,assets']);
-  const release = JSON.parse(raw);
+  const release = JSON.parse(raw) as { tagName: string; assets?: ReleaseAsset[] };
   return {
     repo,
     tagName: release.tagName,
@@ -235,7 +300,7 @@ function fetchRelease(repo) {
   };
 }
 
-function downloadAndHash(url, dest) {
+function downloadAndHash(url: string, dest: string): string {
   run('curl', ['-fsSL', '-o', dest, url]);
   const hash = crypto.createHash('sha256');
   const fd = fs.openSync(dest, 'r');
@@ -251,11 +316,11 @@ function downloadAndHash(url, dest) {
   return hash.digest('hex');
 }
 
-function assertAssetDigest(release, assetName, sha256) {
+function assertAssetDigest(release: ReleaseInfo, assetName: string, sha256: string): void {
   if (!SHA256_RE.test(sha256)) {
     throw new Error(`Invalid sha256 digest for ${assetName}: ${sha256}`);
   }
-  const asset = release.assets.find(a => a.name === assetName);
+  const asset = release.assets.find((a) => a.name === assetName);
   if (asset && typeof asset.digest === 'string' && asset.digest.startsWith('sha256:')) {
     const expected = asset.digest.slice('sha256:'.length).toLowerCase();
     if (expected !== sha256.toLowerCase()) {
@@ -264,7 +329,13 @@ function assertAssetDigest(release, assetName, sha256) {
   }
 }
 
-function downloadChecksumsVerified(release, checksumsName, assetNames, tmpDir, verifyAttestation) {
+function downloadChecksumsVerified(
+  release: ReleaseInfo,
+  checksumsName: string,
+  assetNames: string[],
+  tmpDir: string,
+  verifyAttestation: boolean
+): Record<string, string> {
   const base = `https://github.com/${release.repo}/releases/download/${release.tagName}`;
   const checksumsPath = path.join(tmpDir, checksumsName);
   const checksumsSha = downloadAndHash(`${base}/${checksumsName}`, checksumsPath);
@@ -274,7 +345,7 @@ function downloadChecksumsVerified(release, checksumsName, assetNames, tmpDir, v
   assertAssetDigest(release, checksumsName, checksumsSha);
   const checksums = parseChecksums(fs.readFileSync(checksumsPath, 'utf8'));
 
-  const hashes = {};
+  const hashes: Record<string, string> = {};
   for (const name of assetNames) {
     const expected = checksums.get(name);
     if (!expected) {
@@ -294,7 +365,7 @@ function downloadChecksumsVerified(release, checksumsName, assetNames, tmpDir, v
   return hashes;
 }
 
-function verifyPhpstan(release, tmpDir) {
+function verifyPhpstan(release: ReleaseInfo, tmpDir: string): SingleArtifactUpdate {
   const base = `https://github.com/${release.repo}/releases/download/${release.tagName}`;
   const pharPath = path.join(tmpDir, 'phpstan.phar');
   const ascPath = path.join(tmpDir, 'phpstan.phar.asc');
@@ -305,13 +376,13 @@ function verifyPhpstan(release, tmpDir) {
   const sha256 = downloadAndHash(`${base}/phpstan.phar`, pharPath);
   downloadAndHash(`${base}/phpstan.phar.asc`, ascPath);
 
-  let lastErr;
+  let lastErr: unknown;
   let imported = false;
   for (const keyUrl of PHPSTAN_KEY_URLS) {
     try {
       downloadAndHash(keyUrl, keyPath);
       run('gpg', ['--batch', '--import', keyPath], {
-        env: Object.assign({}, process.env, { GNUPGHOME: gnupgHome })
+        env: { ...process.env, GNUPGHOME: gnupgHome }
       });
       imported = true;
       break;
@@ -320,24 +391,32 @@ function verifyPhpstan(release, tmpDir) {
     }
   }
   if (!imported) {
-    throw new Error(`Failed to fetch PHPStan GPG key ${PHPSTAN_GPG_FPR}: ${lastErr ? lastErr.message : 'unknown'}`);
+    const msg = lastErr instanceof Error ? lastErr.message : 'unknown';
+    throw new Error(`Failed to fetch PHPStan GPG key ${PHPSTAN_GPG_FPR}: ${msg}`);
   }
 
   const status = run('gpg', ['--batch', '--status-fd', '1', '--verify', ascPath, pharPath], {
-    env: Object.assign({}, process.env, { GNUPGHOME: gnupgHome })
+    env: { ...process.env, GNUPGHOME: gnupgHome }
   });
   verifyValidsig(status, PHPSTAN_GPG_FPR);
   assertAssetDigest(release, 'phpstan.phar', sha256);
   return { version: release.version, sha256 };
 }
 
-function inspectTrivyChecksDigest(version) {
+function inspectTrivyChecksDigest(version: string): string {
   const ref = `${TRIVY_CHECKS_REPO}:${version}`;
   const delays = [5000, 15000];
-  let lastErr;
+  let lastErr: unknown;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      const digest = run('docker', ['buildx', 'imagetools', 'inspect', ref, '--format', '{{.Manifest.Digest}}']).trim();
+      const digest = run('docker', [
+        'buildx',
+        'imagetools',
+        'inspect',
+        ref,
+        '--format',
+        '{{.Manifest.Digest}}'
+      ]).trim();
       if (!OCI_DIGEST_RE.test(digest)) {
         throw new Error(`Unexpected digest for ${ref}: ${digest}`);
       }
@@ -345,7 +424,8 @@ function inspectTrivyChecksDigest(version) {
     } catch (err) {
       lastErr = err;
       if (attempt < delays.length) {
-        console.warn(`Retry ${attempt + 1} for ${ref} after error: ${err.message}`);
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`Retry ${attempt + 1} for ${ref} after error: ${msg}`);
         sleepMs(delays[attempt]);
       }
     }
@@ -353,14 +433,14 @@ function inspectTrivyChecksDigest(version) {
   throw lastErr;
 }
 
-function writeJsonOutput(outputPath, payload) {
+function writeJsonOutput(outputPath: string | null, payload: unknown): void {
   if (!outputPath) return;
   fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
   fs.writeFileSync(outputPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 }
 
-function parseArgs(argv) {
-  const opts = { checkOnly: false, outputJson: null };
+function parseArgs(argv: string[]): CliOptions {
+  const opts: CliOptions = { checkOnly: false, outputJson: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--check-only') {
       opts.checkOnly = true;
@@ -373,9 +453,14 @@ function parseArgs(argv) {
   return opts;
 }
 
-function main() {
+function resolveRepoRoot(): string {
+  const parent = path.resolve(__dirname, '..');
+  return fs.existsSync(path.join(parent, 'Dockerfile')) ? parent : path.resolve(parent, '..');
+}
+
+function main(): void {
   const opts = parseArgs(process.argv.slice(2));
-  const root = path.resolve(__dirname, '..');
+  const root = resolveRepoRoot();
   const dockerfilePath = path.join(root, 'Dockerfile');
   const readmePath = path.join(root, 'README.md');
   const dockerfileText = fs.readFileSync(dockerfilePath, 'utf8');
@@ -396,9 +481,15 @@ function main() {
   };
 
   console.log(`Trivy: pinned ${pins.TRIVY_VERSION}, latest ${trivy.version}${stale.trivy ? ' (stale)' : ' (current)'}`);
-  console.log(`Hadolint: pinned ${pins.HADOLINT_VERSION}, latest ${hadolint.version}${stale.hadolint ? ' (stale)' : ' (current)'}`);
-  console.log(`PHPStan: pinned ${pins.PHPSTAN_VERSION}, latest ${phpstan.version}${stale.phpstan ? ' (stale)' : ' (current)'}`);
-  console.log(`trivy-checks (${trivyChecks.version}): pinned ${pins.TRIVY_CHECKS_DIGEST}, latest ${checksDigest}${stale.trivyChecks ? ' (stale)' : ' (current)'}`);
+  console.log(
+    `Hadolint: pinned ${pins.HADOLINT_VERSION}, latest ${hadolint.version}${stale.hadolint ? ' (stale)' : ' (current)'}`
+  );
+  console.log(
+    `PHPStan: pinned ${pins.PHPSTAN_VERSION}, latest ${phpstan.version}${stale.phpstan ? ' (stale)' : ' (current)'}`
+  );
+  console.log(
+    `trivy-checks (${trivyChecks.version}): pinned ${pins.TRIVY_CHECKS_DIGEST}, latest ${checksDigest}${stale.trivyChecks ? ' (stale)' : ' (current)'}`
+  );
 
   if (opts.checkOnly) {
     const anyStale = Object.values(stale).some(Boolean);
@@ -406,7 +497,7 @@ function main() {
     return;
   }
 
-  const updates = {};
+  const updates: PinUpdates = {};
   if (Object.values(stale).some(Boolean)) {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghas-pin-refresh-'));
     try {
@@ -471,13 +562,3 @@ function main() {
 if (require.main === module) {
   main();
 }
-
-module.exports = {
-  PHPSTAN_GPG_FPR,
-  readPins,
-  parseChecksums,
-  verifyValidsig,
-  applyUpdates,
-  formatCommitTitle,
-  formatPrBody
-};

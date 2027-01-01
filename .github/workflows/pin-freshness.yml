@@ -37,7 +37,7 @@ jobs:
       - name: Check and verify upstream scanner pins
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/refresh-pins.js --output-json "$RUNNER_TEMP/pins.json"
+        run: node dist/scripts/refresh-pins.js --output-json "$RUNNER_TEMP/pins.json"
 
       - name: Open or update refresh PR
         id: pr

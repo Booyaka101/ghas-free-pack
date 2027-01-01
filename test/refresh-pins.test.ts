@@ -1,20 +1,19 @@
-'use strict';
-
-const { test } = require('node:test');
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const {
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import {
   PHPSTAN_GPG_FPR,
-  readPins,
-  parseChecksums,
-  verifyValidsig,
   applyUpdates,
   formatCommitTitle,
-  formatPrBody
-} = require('../scripts/refresh-pins');
+  formatPrBody,
+  parseChecksums,
+  readPins,
+  verifyValidsig,
+  type PinChange
+} from '../scripts/refresh-pins';
+import { REPO_ROOT } from './paths';
 
-const ROOT = path.resolve(__dirname, '..');
 const SAMPLE_DOCKERFILE = [
   'FROM ubuntu:26.04',
   'ARG HADOLINT_VERSION=2.16.1',
@@ -39,7 +38,7 @@ const SAMPLE_README = [
 ].join('\n');
 
 test('readPins parses the real repository Dockerfile', () => {
-  const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
+  const dockerfile = fs.readFileSync(path.join(REPO_ROOT, 'Dockerfile'), 'utf8');
   const pins = readPins(dockerfile);
   assert.ok(pins.TRIVY_VERSION);
   assert.ok(pins.HADOLINT_VERSION);
@@ -57,11 +56,13 @@ test('readPins throws when a required ARG is missing', () => {
 });
 
 test('parseChecksums supports standard and binary-mode lines', () => {
-  const map = parseChecksums([
-    'a'.repeat(64) + '  trivy_0.78.0_Linux-64bit.tar.gz',
-    'B'.repeat(64) + ' *./hadolint-linux-arm64',
-    ''
-  ].join('\n'));
+  const map = parseChecksums(
+    [
+      'a'.repeat(64) + '  trivy_0.78.0_Linux-64bit.tar.gz',
+      'B'.repeat(64) + ' *./hadolint-linux-arm64',
+      ''
+    ].join('\n')
+  );
   assert.strictEqual(map.get('trivy_0.78.0_Linux-64bit.tar.gz'), 'a'.repeat(64));
   assert.strictEqual(map.get('hadolint-linux-arm64'), 'b'.repeat(64));
 });
@@ -109,18 +110,22 @@ test('applyUpdates skips unchanged pins and throws on missing targets', () => {
   });
   assert.strictEqual(unchanged.changes.length, 0);
   assert.strictEqual(unchanged.dockerfile, SAMPLE_DOCKERFILE);
-  assert.throws(() => applyUpdates(SAMPLE_DOCKERFILE, '| Other | 1.0.0 | x |', {
-    hadolint: { version: '2.17.0', amd64Sha256: '3'.repeat(64), arm64Sha256: '4'.repeat(64) }
-  }), /Expected exactly 1 match/);
+  assert.throws(
+    () =>
+      applyUpdates(SAMPLE_DOCKERFILE, '| Other | 1.0.0 | x |', {
+        hadolint: { version: '2.17.0', amd64Sha256: '3'.repeat(64), arm64Sha256: '4'.repeat(64) }
+      }),
+    /Expected exactly 1 match/
+  );
 });
 
 test('formatCommitTitle and formatPrBody handle 1, 2, and 3+ scanners without em dashes', () => {
-  const c1 = [{ scanner: 'Hadolint', from: '2.16.1', to: '2.17.0', verification: 'checksums.sha256' }];
-  const c2 = [
+  const c1: PinChange[] = [{ scanner: 'Hadolint', from: '2.16.1', to: '2.17.0', verification: 'checksums.sha256' }];
+  const c2: PinChange[] = [
     { scanner: 'Trivy', from: '0.77.0', to: '0.78.0', verification: 'verify-asset' },
     { scanner: 'PHPStan', from: '2.4.0', to: '2.4.1', verification: 'GPG' }
   ];
-  const c3 = [
+  const c3: PinChange[] = [
     ...c2,
     { scanner: 'trivy-checks', from: 'sha256:old', to: 'sha256:new', version: '2.4.0', verification: 'imagetools' }
   ];

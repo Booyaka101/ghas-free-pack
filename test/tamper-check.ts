@@ -1,40 +1,54 @@
 // A pinned digest that does not match the download must fail `docker build`.
 // Each case rebuilds with one pin replaced; the apt layer comes from cache.
-// Usage: node test/tamper-check.js [amd64|arm64]
-'use strict';
-const { spawnSync } = require('child_process');
-const path = require('path');
+// Usage: node dist-test/test/tamper-check.js [amd64|arm64]
+import { spawnSync } from 'node:child_process';
+import { REPO_ROOT } from './paths';
 
-const ROOT = path.join(__dirname, '..');
 const ZEROS = '0'.repeat(64);
 const ARCH = process.argv[2] || (process.arch === 'arm64' ? 'arm64' : 'amd64');
 if (!['amd64', 'arm64'].includes(ARCH)) throw new Error('Expected amd64 or arm64');
-const pin = name => name + (ARCH === 'arm64' ? '_ARM64' : '') + '_SHA256';
-const CASES = [
+
+const pin = (name: string): string => name + (ARCH === 'arm64' ? '_ARM64' : '') + '_SHA256';
+const CASES: Array<[string, string, string]> = [
   [pin('HADOLINT'), ZEROS, 'computed checksum did NOT match'],
   ['PHPSTAN_SHA256', ZEROS, 'computed checksum did NOT match'],
   ['PSALM_SHA256', ZEROS, 'computed checksum did NOT match'],
   [pin('TRIVY'), ZEROS, 'computed checksum did NOT match'],
   ['TARGETARCH', 'unsupported', 'Unsupported target architecture: unsupported'],
-  // The step header echoes the unexpanded command, so match the expanded digest.
   ['TRIVY_CHECKS_DIGEST', 'sha256:' + ZEROS, 'trivy-checks bundle sha256:' + ZEROS + ' was not installed']
 ];
-const failures = [];
+const failures: string[] = [];
 
 console.log('\n=== tampered pins must fail the build ===');
-CASES.forEach(function ([arg, value, expected]) {
-  const r = spawnSync('docker', ['build', '--platform', 'linux/' + ARCH, '--progress=plain', '--build-arg', arg + '=' + value, ROOT],
-    { encoding: 'utf8', timeout: 300000, maxBuffer: 16 * 1024 * 1024 });
+for (const [arg, value, expected] of CASES) {
+  const r = spawnSync(
+    'docker',
+    ['build', '--platform', 'linux/' + ARCH, '--progress=plain', '--build-arg', arg + '=' + value, REPO_ROOT],
+    { encoding: 'utf8', timeout: 300000, maxBuffer: 16 * 1024 * 1024 }
+  );
   if (r.error) throw r.error;
   const log = r.stdout + r.stderr;
   const ok = r.status !== 0 && log.indexOf(expected) !== -1;
-  console.log((ok ? '  PASS' : '  FAIL') + ' - ' + arg + ' tampered: build exit ' + r.status +
-    (log.indexOf(expected) !== -1 ? ', "' + expected + '"' : ', expected message missing'));
+  console.log(
+    (ok ? '  PASS' : '  FAIL') +
+      ' - ' +
+      arg +
+      ' tampered: build exit ' +
+      r.status +
+      (log.indexOf(expected) !== -1 ? ', "' + expected + '"' : ', expected message missing')
+  );
   if (!ok) {
     failures.push(arg);
-    console.log(log.trim().split('\n').slice(-20).map(l => '      ' + l).join('\n'));
+    console.log(
+      log
+        .trim()
+        .split('\n')
+        .slice(-20)
+        .map((l) => '      ' + l)
+        .join('\n')
+    );
   }
-});
+}
 
 console.log('');
 if (failures.length) {

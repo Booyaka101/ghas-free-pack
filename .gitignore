@@ -1,3 +1,5 @@
+node_modules/
+dist-test/
 test/out/
 test/node_modules/
 
