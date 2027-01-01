@@ -34,10 +34,6 @@ EXCLUDE_PATHS="$(input 'EXCLUDE-PATHS')"
 : "${CHANGED_FILES_ONLY:=false}"
 : "${EXCLUDE_PATHS:=}"
 
-export "INPUT_EMIT-ANNOTATIONS=$EMIT_ANNOTATIONS"
-export "INPUT_CHANGED-FILES-ONLY=$CHANGED_FILES_ONLY"
-export "INPUT_EXCLUDE-PATHS=$EXCLUDE_PATHS"
-
 # enable-tfsec now controls the Trivy step. The 1.0.x action.yml also pulls the
 # floating :v1 image, has no enable-trivy input and always sends enable-tfsec
 # (default 'true'), so only warn when enable-trivy is present, i.e. the workflow
@@ -59,7 +55,7 @@ PRUNE=( -path './.git' -o -path '*/node_modules' -o -path '*/vendor' -o -path '*
 
 maybe_exclude() {
     if [ -n "$EXCLUDE_PATHS" ]; then
-        node /action/src/filters.js --filter-exclude
+        env "INPUT_EXCLUDE-PATHS=$EXCLUDE_PATHS" node /action/src/filters.js --filter-exclude
     else
         cat
     fi
@@ -74,7 +70,7 @@ if [ "$ENABLE_SHELLCHECK" = "true" ]; then
         find . \( "${PRUNE[@]}" \) -prune -o -type f -size +0c -size -2097153c \
             ! -name '*.sh' ! -name '*.bash' ! -name '*.php' ! -name '*.tf' ! -name '*.tofu' \
             ! -name 'Dockerfile' ! -name 'Dockerfile.*' ! -name '*.Dockerfile' ! -name '*.dockerfile' \
-            -print0 | node /action/src/filters.js --filter-shebang
+            -print0 | env "INPUT_EXCLUDE-PATHS=$EXCLUDE_PATHS" node /action/src/filters.js --filter-shebang
     )
     if [ "${#SHEBANG_FILES[@]}" -gt 0 ]; then
         SH_FILES+=( "${SHEBANG_FILES[@]}" )
@@ -182,8 +178,10 @@ if [ "$ENABLE_PHPSTAN" = "true" ]; then
 fi
 
 # ------------------------------------------- aggregate, report, decide exit
-node /action/src/sarif.js || { echo "::error::SARIF generation failed"; exit 2; }
-node /action/src/comment.js || echo "::warning::PR comment / SARIF upload step had errors (see log above)"
+env "INPUT_CHANGED-FILES-ONLY=$CHANGED_FILES_ONLY" "INPUT_EXCLUDE-PATHS=$EXCLUDE_PATHS" \
+    node /action/src/sarif.js || { echo "::error::SARIF generation failed"; exit 2; }
+env "INPUT_EMIT-ANNOTATIONS=$EMIT_ANNOTATIONS" \
+    node /action/src/comment.js || echo "::warning::PR comment / SARIF upload step had errors (see log above)"
 
 # Local-test hook: export raw + aggregated results to a mounted directory.
 if [ -n "${GFP_ARTIFACT_DIR:-}" ]; then

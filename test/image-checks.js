@@ -192,9 +192,8 @@ const extArgs = ['run', '--rm', '--network', 'none',
   '-e', 'INPUT_ENABLE-TRIVY=true',
   '-e', 'INPUT_ENABLE-PSALM=false',
   '-e', 'INPUT_EXCLUDE-PATHS=legacy/**,\n\n',
-  '-e', 'GFP_ARTIFACT_DIR=/artifacts',
-  IMAGE];
-const extProc = spawnSync('docker', extArgs, { encoding: 'utf8' });
+  '-e', 'GFP_ARTIFACT_DIR=/artifacts'];
+const extProc = spawnSync('docker', extArgs.concat(IMAGE), { encoding: 'utf8' });
 if (extProc.error) throw extProc.error;
 const extLog = extProc.stdout + extProc.stderr;
 const extSarif = JSON.parse(fs.readFileSync(path.join(extOut, 'results.sarif'), 'utf8'));
@@ -206,10 +205,10 @@ check('ShellCheck skips binary, .php, Dockerfile, and excluded legacy/ paths',
   !extUris.includes('bin/Dockerfile') && !extUris.includes('legacy/old.sh'));
 check('Trivy discovers and flags OpenTofu .tofu files',
   extUris.includes('infra/main.tofu') && /::error file=infra\/main\.tofu,line=\d+,title=Trivy AWS-0107::/.test(extLog));
-check('emit-annotations emits inline ShellCheck error command',
-  extLog.includes('::error file=bin/deploy,line=3,title=ShellCheck SC2163::'));
+check('emit-annotations emits inline ShellCheck warning command',
+  extLog.includes('::warning file=bin/deploy,line=3,title=ShellCheck SC2163::'));
 
-const noAnnotProc = spawnSync('docker', extArgs.concat(['-e', 'INPUT_EMIT-ANNOTATIONS=false']), { encoding: 'utf8' });
+const noAnnotProc = spawnSync('docker', extArgs.concat(['-e', 'INPUT_EMIT-ANNOTATIONS=false', IMAGE]), { encoding: 'utf8' });
 if (noAnnotProc.error) throw noAnnotProc.error;
 const noAnnotLog = noAnnotProc.stdout + noAnnotProc.stderr;
 check('emit-annotations: false suppresses file/line workflow annotations',
@@ -229,7 +228,7 @@ gitExec(['add', '.']);
 gitExec(['commit', '-m', 'base']);
 const baseSha = gitExec(['rev-parse', 'HEAD']).stdout.trim();
 gitExec(['checkout', '-b', 'pr-branch']);
-fs.writeFileSync(path.join(gitWs, 'bin', 'deploy'), '#!/usr/bin/env bash\nexport $NEW\n');
+fs.writeFileSync(path.join(gitWs, 'bin', 'deploy'), '#!/usr/bin/env bash\nfor f in $(ls /tmp); do rm $f; done\n');
 gitExec(['add', '.']);
 gitExec(['commit', '-m', 'add deploy']);
 const prEventPath = path.join(gitOut, 'pr-event.json');

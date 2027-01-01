@@ -8,7 +8,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const OUT = path.join(__dirname, 'out');
+const OUT = process.env.MOCK_OUT_DIR || path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const PORT = parseInt(process.env.MOCK_GITHUB_PORT || '8899', 10);
 const requests = [];

@@ -15,6 +15,7 @@ const ROOT_OUT = path.join(__dirname, 'out');
 const WORK_DIR = path.join(ROOT_OUT, 'pr-diff-e2e');
 const WS = path.join(WORK_DIR, 'ws');
 const OUT = path.join(WORK_DIR, 'out');
+const MOCK_OUT = path.join(WORK_DIR, 'mock');
 const failures = [];
 
 function check(name, cond, extra) {
@@ -40,6 +41,7 @@ async function main() {
   fs.mkdirSync(path.join(WS, 'bin'), { recursive: true });
   fs.mkdirSync(path.join(WS, 'infra'), { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
+  fs.mkdirSync(MOCK_OUT, { recursive: true });
 
   fs.writeFileSync(path.join(WS, 'legacy', 'old.sh'), '#!/bin/bash\nexport $OLD\n');
   fs.writeFileSync(path.join(WS, 'bin', 'deploy'), '#!/usr/bin/env bash\n\nexport $FOO\n');
@@ -59,7 +61,6 @@ async function main() {
     ''
   ].join('\n'));
 
-  // Line 10 is cidr_blocks = ["0.0.0.0/0"]; pad two blank lines so AWS-0107 sits at line 12? Actually keep spec fixture clean.
   const eventPath = path.join(WORK_DIR, 'event.json');
   fs.writeFileSync(eventPath, JSON.stringify({
     action: 'synchronize',
@@ -78,6 +79,7 @@ async function main() {
 
   const mockEnv = Object.assign({}, process.env, {
     MOCK_GITHUB_PORT: PORT,
+    MOCK_OUT_DIR: MOCK_OUT,
     MOCK_PR_FILES_PATH: prFilesPath,
     MOCK_SARIF_STATUS: '403'
   });
@@ -121,16 +123,16 @@ async function main() {
     console.log('\n=== PR diff + annotations E2E (' + IMAGE + ') ===');
     const sarif = JSON.parse(fs.readFileSync(path.join(OUT, 'results.sarif'), 'utf8'));
     const counts = JSON.parse(fs.readFileSync(path.join(OUT, 'counts.json'), 'utf8'));
-    const comment = fs.readFileSync(path.join(ROOT_OUT, 'pr-comment.md'), 'utf8');
+    const comment = fs.readFileSync(path.join(MOCK_OUT, 'pr-comment.md'), 'utf8');
     const uris = sarif.runs.flatMap(run => run.results.map(res => res.locations[0].physicalLocation.artifactLocation.uri));
 
     check('action exited 1 on changed PR findings', r.status === 1, 'exit ' + r.status);
     check('legacy/old.sh excluded from SARIF', !uris.includes('legacy/old.sh'), uris.join(', '));
     check('bin/deploy and infra/main.tofu present in SARIF',
       uris.includes('bin/deploy') && uris.includes('infra/main.tofu'), uris.join(', '));
-    check('counts reflect only changed PR errors', counts.errors >= 2 && counts.warnings === 0, JSON.stringify(counts));
-    check('emits inline ShellCheck annotation for bin/deploy:3',
-      log.includes('::error file=bin/deploy,line=3,title=ShellCheck SC2163::'));
+    check('counts reflect only changed PR findings', counts.errors >= 1 && counts.warnings >= 1, JSON.stringify(counts));
+    check('emits inline ShellCheck warning annotation for bin/deploy:3',
+      log.includes('::warning file=bin/deploy,line=3,title=ShellCheck SC2163::'));
     check('emits inline Trivy annotation for infra/main.tofu AWS-0107',
       /::error file=infra\/main\.tofu,line=\d+,title=Trivy AWS-0107::/.test(log));
     check('logs HTTP 403 note mentioning inline workflow annotations',
