@@ -61,8 +61,8 @@ jobs:
         working-directory: test
         run: npm ci
 
-      - name: Manifest and pin-refresh regression tests
-        run: node --test test/manifest-checks.test.js test/refresh-pins.test.js
+      - name: Manifest, filter, annotation, and pin-refresh regression tests
+        run: node --test test/manifest-checks.test.js test/refresh-pins.test.js test/filters-and-annotations.test.js
 
       - name: Build the action image
         run: docker build -t ghas-free-pack:local .
@@ -114,8 +114,11 @@ jobs:
       - name: SARIF conforms to the 2.1.0 schema
         run: node test/validate-sarif.js test/out/results.sarif
 
-      - name: Alias and Terraform module checks
+      - name: Alias, discovery, exclusion, and Terraform module checks
         run: node test/image-checks.js
+
+      - name: PR changed-files and inline annotations E2E
+        run: node test/pr-diff-check.js http://127.0.0.1:8898
 
       - name: Tampered pins fail the build
         run: node test/tamper-check.js "${{ matrix.arch }}"

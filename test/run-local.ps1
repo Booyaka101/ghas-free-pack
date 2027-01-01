@@ -46,6 +46,8 @@ node --test "$PSScriptRoot\manifest-checks.test.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'manifest-checks.test.js' }
 node --test "$PSScriptRoot\refresh-pins.test.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'refresh-pins.test.js' }
+node --test "$PSScriptRoot\filters-and-annotations.test.js"
+if ($LASTEXITCODE -ne 0) { $failed += 'filters-and-annotations.test.js' }
 node "$PSScriptRoot\platform-checks.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'platform-checks.js' }
 node "$PSScriptRoot\assert.js" $actionExit
@@ -54,6 +56,8 @@ node "$PSScriptRoot\validate-sarif.js" "$PSScriptRoot\out\results.sarif"
 if ($LASTEXITCODE -ne 0) { $failed += 'validate-sarif.js' }
 node "$PSScriptRoot\image-checks.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'image-checks.js' }
+node "$PSScriptRoot\pr-diff-check.js" http://host.docker.internal:8898
+if ($LASTEXITCODE -ne 0) { $failed += 'pr-diff-check.js' }
 node "$PSScriptRoot\tamper-check.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'tamper-check.js' }
 
