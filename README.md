@@ -15,15 +15,15 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
     <img alt="Pinned Scanners" src=".github/assets/btn-2-dark.svg" height="34">
   </picture></a>&nbsp;
-  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.4.2"><picture>
+  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.5.0"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-3-light.svg">
-    <img alt="Release v1.4.2" src=".github/assets/btn-3-dark.svg" height="34">
+    <img alt="Release v1.5.0" src=".github/assets/btn-3-dark.svg" height="34">
   </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.4.1"><img alt="Latest release" src="https://img.shields.io/github/v/release/Booyaka101/ghas-free-pack?style=flat-square&label=release&labelColor=181816&color=c24d2c"></a>
+  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.5.0"><img alt="Latest release" src="https://img.shields.io/github/v/release/Booyaka101/ghas-free-pack?style=flat-square&label=release&labelColor=181816&color=c24d2c"></a>
   <a href="https://github.com/Booyaka101/ghas-free-pack/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Booyaka101/ghas-free-pack/ci.yml?branch=main&style=flat-square&label=ci&labelColor=181816&color=1f6f4a"></a>
   <a href="https://github.com/Booyaka101/ghas-free-pack/actions/workflows/guards.yml"><img alt="Guards status" src="https://img.shields.io/github/actions/workflow/status/Booyaka101/ghas-free-pack/guards.yml?branch=main&style=flat-square&label=guards&labelColor=181816&color=1f6f4a"></a>
   <a href="https://github.com/Booyaka101/ghas-free-pack/pkgs/container/ghas-free-pack"><img alt="Container platforms" src="https://img.shields.io/badge/ghcr-amd64%20%2B%20arm64-5c5a54?style=flat-square&labelColor=181816"></a>
@@ -79,10 +79,11 @@ jobs:
 
 ### What you get on every pull request
 
-1. **A PR comment** with a summary table grouped by tool, 🔴/🟠/🔵 severity icons, and links to each rule's documentation. It is edited in place on later pushes, so there is one comment per PR.
-2. **A job step summary** with the same table. This works on push events too.
-3. **A SARIF upload** to GitHub code scanning (`Security -> Code scanning`). Public repos need `security-events: write`. Private repos without GHAS cannot receive the upload, so they get the comment and the summary only.
-4. **A meaningful exit code.** The check fails on error-level findings (optionally on warnings too), so branch protection can block a vulnerable PR.
+1. **Inline PR diff annotations** via GitHub Actions workflow commands (`::error` / `::warning`, capped at 10 errors and 10 warnings per step with a truncation notice). Works on private repos without GHAS even when SARIF upload returns HTTP 403.
+2. **A PR comment** with a summary table grouped by tool, 🔴/🟠/🔵 severity icons, and links to each rule's documentation. It is edited in place on later pushes, so there is one comment per PR, and notes changed-file scope when `changed-files-only` is enabled.
+3. **A job step summary** with the same table. This works on push events too.
+4. **A SARIF upload** to GitHub code scanning (`Security -> Code scanning`). Public repos need `security-events: write`. Private repos without GHAS cannot receive the upload, so they get inline annotations, the comment, and the summary.
+5. **A meaningful exit code.** The check fails on error-level findings (optionally on warnings too), so branch protection can block a vulnerable PR.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/divider-dark.svg">
@@ -94,9 +95,9 @@ jobs:
 
 | File type | Scanner | License |
 |-----------|---------|---------|
-| `*.sh`, `*.bash` | [ShellCheck](https://github.com/koalaman/shellcheck) | GPL-3.0 |
+| `*.sh`, `*.bash`, extensionless POSIX/Bash shebang scripts | [ShellCheck](https://github.com/koalaman/shellcheck) | GPL-3.0 |
 | `Dockerfile*` | [Hadolint](https://github.com/hadolint/hadolint) | GPL-3.0 |
-| `*.tf` | [Trivy](https://github.com/aquasecurity/trivy) (`trivy config`) | Apache-2.0 |
+| `*.tf`, `*.tofu` (OpenTofu) | [Trivy](https://github.com/aquasecurity/trivy) (`trivy config`) | Apache-2.0 |
 | `*.php` | [Psalm](https://github.com/vimeo/psalm) (taint analysis) + [PHPStan](https://github.com/phpstan/phpstan) | MIT |
 
 Sample security taint findings flagged at `error` level by Psalm from `test/fixtures/php/vulnerable.php`:
@@ -179,15 +180,18 @@ Dependabot cannot bump Dockerfile ARGs, so a weekly workflow (`.github/workflows
 
 | Input | Default | Description |
 |-------|---------|-------------|
-| `enable-shellcheck` | `true` | Scan `.sh` / `.bash` files with ShellCheck |
+| `enable-shellcheck` | `true` | Scan `.sh`, `.bash`, and extensionless POSIX/Bash shebang scripts (non-binary, up to 2 MB) with ShellCheck |
 | `enable-hadolint` | `true` | Scan `Dockerfile*` with Hadolint |
-| `enable-trivy` | `true` | Scan `.tf` files with Trivy |
+| `enable-trivy` | `true` | Scan `.tf` and `.tofu` (OpenTofu) files with Trivy |
 | `enable-tfsec` | | Deprecated alias for `enable-trivy`. Still honored, with a warning in the log |
 | `enable-psalm` | `true` | Scan `.php` files for security vulnerabilities (SQLi, XSS, cmd injection) with Psalm taint analysis. Respects a repo `psalm.xml` / `psalm.xml.dist` or uses an ephemeral taint-only config |
 | `enable-phpstan` | `false` | Scan `.php` files for type and logic errors with PHPStan. Opt-in, because PHP projects usually want a tuned `phpstan.neon`; one in your repo root is respected |
 | `fail-on-warning` | `false` | Also fail the check on warning-level findings |
 | `phpstan-level` | `5` | PHPStan strictness 0-9 when no `phpstan.neon` exists |
-| `github-token` | `${{ github.token }}` | Token for the PR comment and SARIF upload |
+| `emit-annotations` | `true` | Emit inline GitHub Actions workflow annotations (`::error` / `::warning`, capped at 10 per level per step) |
+| `changed-files-only` | `false` | On `pull_request` events, report only findings in PR changed files (GitHub API with `git diff` fallback). Trivy and Psalm still scan at workspace scope for cross-file accuracy; non-PR events fall back to full-repo results |
+| `exclude-paths` | `''` | Comma- or newline-separated repo-relative glob patterns (for example `legacy/**,scripts/vendor/*.sh`) excluded from scanning and final results |
+| `github-token` | `${{ github.token }}` | Token for the PR comment, changed-files API lookup, and SARIF upload |
 
 `node_modules`, `vendor`, `.terraform`, and `.git` are skipped when looking for files. Trivy still follows your `module` blocks into `.terraform/modules` if you ran `terraform init` earlier in the job, and a finding inside a downloaded module is reported on the innermost `module` call in your own code, with the module file and line in the message. Remote modules that are not in `.terraform/modules` are downloaded during the scan, as tfsec did.
 
@@ -233,9 +237,11 @@ This builds the image and runs it against `test/fixtures/` (deliberately vulnera
 
 - `assert.js` checks the acceptance criteria: Hadolint `DL3002`, ShellCheck `SC2163`, the open SSH ingress flagged by Trivy as `AWS-0107` at HIGH and reported as an error, Trivy's findings matching the recording in `test/fixtures/trivy.json`, Psalm taint detections (`TaintedSql`, `TaintedHtml`, `TaintedShell`), fingerprints matching codeql-action's, and a posted PR comment with the summary table;
 - `validate-sarif.js` validates the SARIF against the official 2.1.0 JSON schema;
-- `image-checks.js` runs the image offline with `HOME=/github/home` as GitHub does, and checks the `enable-tfsec` alias, that the baked checks bundle is used, the module-call reporting (`test/module-fixture/`), `vendor/` skipping, and Psalm's read-only and missing-autoloader fallback paths;
+- `image-checks.js` runs the image offline with `HOME=/github/home` as GitHub does, and checks the `enable-tfsec` alias, that the baked checks bundle is used, the module-call reporting (`test/module-fixture/`), `vendor/` skipping, Psalm's read-only and missing-autoloader fallback paths, shebang and `.tofu` discovery, `exclude-paths`, inline annotations, offline `git diff` fallback, `push` fallback, and docs-only empty SARIF;
+- `pr-diff-check.js` runs the worked PR-diff example against `test/mock-github.js` (`/pulls/42/files` and HTTP 403 SARIF upload) to confirm changed-file filtering, PR comment scope headers, and inline annotations;
 - `tamper-check.js` rebuilds the image with each pinned digest replaced by zeros and expects every build to fail;
 - `platform-checks.js` checks the image architecture, Node runtime architecture, and executes all five scanners offline. CI runs the full harness on native AMD64 and ARM64 Linux runners, including architecture-specific tampered pins.
+- `filters-and-annotations.test.js` runs unit and integration tests for glob matching, shebang probing, annotation escaping/capping, GitHub API pagination, and `git diff` filtering.
 
 For a local ARM64 cross-build on an AMD64 Docker Desktop host:
 

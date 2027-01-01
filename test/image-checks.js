@@ -158,6 +158,131 @@ check('nested module finding is reported at the innermost call in the repo (modu
 check('vendor/ is not scanned by Trivy',
   moduleResults.length > 0 && !moduleResults.some(r => r.locations[0].physicalLocation.artifactLocation.uri.indexOf('vendor/') === 0));
 
+// Shebang discovery, OpenTofu .tofu scanning, exclude-paths, and inline annotations.
+const extWs = freshOutDir('ext-discovery-ws');
+const extOut = freshOutDir('ext-discovery-out');
+fs.mkdirSync(path.join(extWs, 'bin'), { recursive: true });
+fs.mkdirSync(path.join(extWs, 'legacy'), { recursive: true });
+fs.mkdirSync(path.join(extWs, 'infra'), { recursive: true });
+fs.writeFileSync(path.join(extWs, 'bin', 'deploy'), '#!/usr/bin/env bash\n\nexport $FOO\n');
+fs.writeFileSync(path.join(extWs, 'bin', 'my deploy'), '#!/bin/sh\nexport $BAR\n');
+fs.writeFileSync(path.join(extWs, 'bin', 'binary'), Buffer.concat([Buffer.from('#!/bin/sh\n'), Buffer.from([0, 2, 3])]));
+fs.writeFileSync(path.join(extWs, 'bin', 'not-shell.php'), '#!/bin/sh\n<?php\necho 1;\n');
+fs.writeFileSync(path.join(extWs, 'bin', 'Dockerfile'), '#!/bin/sh\nFROM scratch\n');
+fs.writeFileSync(path.join(extWs, 'legacy', 'old.sh'), '#!/bin/bash\nexport $OLD\n');
+fs.writeFileSync(path.join(extWs, 'infra', 'main.tofu'), [
+  'resource "aws_security_group" "wide_open" {',
+  '  name = "wide-open"',
+  '  ingress {',
+  '    from_port   = 22',
+  '    to_port     = 22',
+  '    protocol    = "tcp"',
+  '    cidr_blocks = ["0.0.0.0/0"]',
+  '  }',
+  '}',
+  ''
+].join('\n'));
+const extArgs = ['run', '--rm', '--network', 'none',
+  '-v', extWs + ':/github/workspace:ro',
+  '-v', extOut + ':/artifacts',
+  '-e', 'GITHUB_WORKSPACE=/github/workspace',
+  '-e', 'HOME=/github/home',
+  '-e', 'INPUT_ENABLE-SHELLCHECK=true',
+  '-e', 'INPUT_ENABLE-HADOLINT=false',
+  '-e', 'INPUT_ENABLE-TRIVY=true',
+  '-e', 'INPUT_ENABLE-PSALM=false',
+  '-e', 'INPUT_EXCLUDE-PATHS=legacy/**,\n\n',
+  '-e', 'GFP_ARTIFACT_DIR=/artifacts'];
+const extProc = spawnSync('docker', extArgs.concat(IMAGE), { encoding: 'utf8' });
+if (extProc.error) throw extProc.error;
+const extLog = extProc.stdout + extProc.stderr;
+const extSarif = JSON.parse(fs.readFileSync(path.join(extOut, 'results.sarif'), 'utf8'));
+const extUris = extSarif.runs.flatMap(r => r.results.map(x => x.locations[0].physicalLocation.artifactLocation.uri));
+check('ShellCheck discovers extensionless shebang scripts and spaces in filenames',
+  extUris.includes('bin/deploy') && extUris.includes('bin/my deploy'));
+check('ShellCheck skips binary, .php, Dockerfile, and excluded legacy/ paths',
+  !extUris.includes('bin/binary') && !extUris.includes('bin/not-shell.php') &&
+  !extUris.includes('bin/Dockerfile') && !extUris.includes('legacy/old.sh'));
+check('Trivy discovers and flags OpenTofu .tofu files',
+  extUris.includes('infra/main.tofu') && /::error file=infra\/main\.tofu,line=\d+,title=Trivy AWS-0107::/.test(extLog));
+check('emit-annotations emits inline ShellCheck warning command',
+  extLog.includes('::warning file=bin/deploy,line=3,title=ShellCheck SC2163::'));
+
+const noAnnotProc = spawnSync('docker', extArgs.concat(['-e', 'INPUT_EMIT-ANNOTATIONS=false', IMAGE]), { encoding: 'utf8' });
+if (noAnnotProc.error) throw noAnnotProc.error;
+const noAnnotLog = noAnnotProc.stdout + noAnnotProc.stderr;
+check('emit-annotations: false suppresses file/line workflow annotations',
+  noAnnotLog.indexOf('::error file=') === -1 && noAnnotLog.indexOf('::warning file=') === -1);
+
+// Offline git diff fallback for changed-files-only, plus docs-only PR and push event fallback.
+const gitWs = freshOutDir('git-diff-ws');
+const gitOut = freshOutDir('git-diff-out');
+const gitExec = args => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'].concat(args), {
+  cwd: gitWs, encoding: 'utf8'
+});
+fs.mkdirSync(path.join(gitWs, 'legacy'), { recursive: true });
+fs.mkdirSync(path.join(gitWs, 'bin'), { recursive: true });
+fs.writeFileSync(path.join(gitWs, 'legacy', 'old.sh'), '#!/bin/bash\nexport $OLD\n');
+gitExec(['init', '-b', 'main']);
+gitExec(['add', '.']);
+gitExec(['commit', '-m', 'base']);
+const baseSha = gitExec(['rev-parse', 'HEAD']).stdout.trim();
+gitExec(['checkout', '-b', 'pr-branch']);
+fs.writeFileSync(path.join(gitWs, 'bin', 'deploy'), '#!/usr/bin/env bash\nfor f in $(ls /tmp); do rm $f; done\n');
+gitExec(['add', '.']);
+gitExec(['commit', '-m', 'add deploy']);
+const prEventPath = path.join(gitOut, 'pr-event.json');
+fs.writeFileSync(prEventPath, JSON.stringify({
+  pull_request: { number: 7, base: { ref: 'main', sha: baseSha } }
+}));
+const gitRun = spawnSync('docker', ['run', '--rm', '--network', 'none',
+  '-v', gitWs + ':/github/workspace:ro',
+  '-v', gitOut + ':/artifacts',
+  '-e', 'GITHUB_WORKSPACE=/github/workspace',
+  '-e', 'HOME=/github/home',
+  '-e', 'GITHUB_EVENT_NAME=pull_request',
+  '-e', 'GITHUB_EVENT_PATH=/artifacts/pr-event.json',
+  '-e', 'INPUT_ENABLE-SHELLCHECK=true',
+  '-e', 'INPUT_ENABLE-HADOLINT=false',
+  '-e', 'INPUT_ENABLE-TRIVY=false',
+  '-e', 'INPUT_ENABLE-PSALM=false',
+  '-e', 'INPUT_CHANGED-FILES-ONLY=true',
+  '-e', 'GFP_ARTIFACT_DIR=/artifacts',
+  IMAGE], { encoding: 'utf8' });
+if (gitRun.error) throw gitRun.error;
+const gitSarif = JSON.parse(fs.readFileSync(path.join(gitOut, 'results.sarif'), 'utf8'));
+const gitUris = gitSarif.runs.flatMap(r => r.results.map(x => x.locations[0].physicalLocation.artifactLocation.uri));
+check('changed-files-only falls back to git diff offline',
+  gitRun.status === 1 && gitUris.includes('bin/deploy') && !gitUris.includes('legacy/old.sh'));
+
+const pushRun = spawnSync('docker', ['run', '--rm', '--network', 'none',
+  '-v', gitWs + ':/github/workspace:ro',
+  '-v', gitOut + ':/artifacts',
+  '-e', 'GITHUB_WORKSPACE=/github/workspace',
+  '-e', 'HOME=/github/home',
+  '-e', 'GITHUB_EVENT_NAME=push',
+  '-e', 'INPUT_ENABLE-SHELLCHECK=true',
+  '-e', 'INPUT_ENABLE-HADOLINT=false',
+  '-e', 'INPUT_ENABLE-TRIVY=false',
+  '-e', 'INPUT_ENABLE-PSALM=false',
+  '-e', 'INPUT_CHANGED-FILES-ONLY=true',
+  '-e', 'GFP_ARTIFACT_DIR=/artifacts',
+  IMAGE], { encoding: 'utf8' });
+if (pushRun.error) throw pushRun.error;
+const pushSarif = JSON.parse(fs.readFileSync(path.join(gitOut, 'results.sarif'), 'utf8'));
+const pushUris = pushSarif.runs.flatMap(r => r.results.map(x => x.locations[0].physicalLocation.artifactLocation.uri));
+check('changed-files-only on push logs notice and scans full repo',
+  (pushRun.stdout + pushRun.stderr).includes('::notice::changed-files-only is enabled') &&
+  pushUris.includes('legacy/old.sh') && pushUris.includes('bin/deploy'));
+
+const docsWs = freshOutDir('docs-only-ws');
+const docsOut = freshOutDir('docs-only-out');
+fs.writeFileSync(path.join(docsWs, 'README.md'), '# docs only\n');
+const docsRun = run(docsWs, { 'ENABLE-TRIVY': 'true', 'ENABLE-PSALM': 'true' }, docsOut);
+const docsSarifValid = spawnSync(process.execPath, [path.join(__dirname, 'validate-sarif.js'), path.join(docsOut, 'results.sarif')], { encoding: 'utf8' });
+check('docs-only workspace exits 0 with valid empty SARIF',
+  docsRun.status === 0 && docsSarifValid.status === 0);
+
 console.log('');
 if (failures.length) {
   console.error('RESULT: ' + failures.length + ' image check(s) FAILED');

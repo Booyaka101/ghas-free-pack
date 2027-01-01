@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0 - 2027-01-01
+
+### Added
+
+- Inline PR diff annotations via GitHub Actions workflow commands (`emit-annotations`, default `'true'`). `src/comment.js` emits `::error file=...,line=...,title=...::` and `::warning ...` before token/API checks so private repos without GHAS still receive inline annotations on PR diffs when SARIF upload returns HTTP 403. Errors emit before warnings, capped at 10 error annotations and 10 warning annotations per step with a single truncation `::notice::`, and `%`, `\r`, `\n` (plus `:` and `,` in property values) are percent-escaped.
+- Opt-in `changed-files-only` input (default `'false'`). On `pull_request` events, `src/github.js` resolves changed files via `GET /repos/{owner}/{repo}/pulls/{pr}/files?per_page=100` with pagination (using new filenames for renames and skipping removed files), falling back to `git diff --name-only -z --diff-filter=ACMR <base>...HEAD` when offline or when the API is unavailable. Non-PR events log a notice and scan the full repo. Trivy and Psalm keep running at workspace scope for cross-file module and taint accuracy, then `src/sarif.js` filters merged results by normalized `%SRCROOT%` URI before recomputing `counts.json` and exit code. PR comments note the changed-file scope in the header when active.
+- Configurable `exclude-paths` input (default `''`) accepting comma- or newline-separated repo-relative glob patterns applied during scanner discovery and final SARIF filtering via `src/filters.js`, while preserving `.git`, `node_modules`, `vendor`, and `.terraform` pruning.
+- Extensionless POSIX/Bash shebang script discovery for ShellCheck (regular non-binary files up to 2 MB, skipping `.sh`, `.bash`, `.php`, `.tf`, `.tofu`, and `Dockerfile*`) and OpenTofu `*.tofu` discovery for Trivy (`--misconfig-scanners terraform`).
+- Shared GitHub REST helper in `src/github.js`, path/glob/shebang helper in `src/filters.js`, unit/integration tests in `test/filters-and-annotations.test.js`, offline container discovery/exclusion/fallback checks in `test/image-checks.js`, and a worked-example container E2E test in `test/pr-diff-check.js` against `test/mock-github.js` (`/pulls/N/files` and HTTP 403 SARIF upload).
+
+### Changed
+
+- Updated `README.md` release links, scanner coverage notes, inputs table, and local verification documentation for v1.5.0.
+
 ## 1.4.2 - 2026-12-30
 
 ### Fixed

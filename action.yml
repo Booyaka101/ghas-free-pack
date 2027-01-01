@@ -38,6 +38,18 @@ inputs:
     description: 'PHPStan rule level 0-9 (used only when no phpstan.neon exists in the repo)'
     required: false
     default: '5'
+  emit-annotations:
+    description: 'Emit inline GitHub Actions workflow annotations (up to 10 errors and 10 warnings per step)'
+    required: false
+    default: 'true'
+  changed-files-only:
+    description: 'On pull_request events, report only findings in PR changed files (keeps cross-file Trivy and Psalm scans)'
+    required: false
+    default: 'false'
+  exclude-paths:
+    description: 'Comma- or newline-separated repo-relative glob patterns to exclude from scanning and results'
+    required: false
+    default: ''
   github-token:
     description: 'Token used to post the PR comment and upload SARIF (use the automatic github.token)'
     required: true

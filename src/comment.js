@@ -6,50 +6,13 @@
 
 const fs = require('fs');
 const zlib = require('zlib');
-const http = require('http');
-const https = require('https');
-const urlmod = require('url');
+const { getConfig, request, readEvent, prNumber } = require('./github');
 
 const MARKER = '<!-- ghas-free-pack -->';
 const EMOJI = { error: '\u{1F534}', warning: '\u{1F7E0}', note: '\u{1F535}' };
 const MAX_ROWS_PER_TOOL = 30;
-
-const TOKEN = process.env['INPUT_GITHUB-TOKEN'] || process.env.GITHUB_TOKEN || '';
-const API = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
-const REPO = process.env.GITHUB_REPOSITORY || '';
-
-function request(method, url, body, extraHeaders) {
-  return new Promise(function (resolve) {
-    const u = urlmod.parse(url);
-    const mod = u.protocol === 'http:' ? http : https;
-    const headers = {
-      'User-Agent': 'ghas-free-pack',
-      'Accept': 'application/vnd.github+json',
-      'Authorization': 'Bearer ' + TOKEN
-    };
-    if (extraHeaders) Object.keys(extraHeaders).forEach(function (k) { headers[k] = extraHeaders[k]; });
-    let payload = null;
-    if (body !== undefined && body !== null) {
-      payload = Buffer.from(JSON.stringify(body));
-      headers['Content-Type'] = 'application/json';
-      headers['Content-Length'] = payload.length;
-    }
-    const req = mod.request({
-      hostname: u.hostname, port: u.port, path: u.path, method: method, headers: headers
-    }, function (res) {
-      let data = '';
-      res.on('data', function (c) { data += c; });
-      res.on('end', function () {
-        let parsed = null;
-        try { parsed = JSON.parse(data); } catch (e) { /* non-JSON body */ }
-        resolve({ status: res.statusCode, body: parsed, raw: data });
-      });
-    });
-    req.on('error', function (e) { resolve({ status: 0, body: null, raw: String(e) }); });
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+// GitHub Actions caps workflow-command annotations at 10 errors and 10 warnings per step (50 per job).
+const MAX_ANNOTATIONS_PER_LEVEL = 10;
 
 function mdEscape(s) {
   return String(s)
@@ -59,8 +22,82 @@ function mdEscape(s) {
     .replace(/\|/g, '\\|');
 }
 
-function buildMarkdown(sarif) {
+function escapeData(s) {
+  return String(s == null ? '' : s)
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
+}
+
+function escapeProperty(s) {
+  return escapeData(s)
+    .replace(/:/g, '%3A')
+    .replace(/,/g, '%2C');
+}
+
+function buildAnnotationLines(sarif) {
+  const errors = [];
+  const warnings = [];
+  (sarif.runs || []).forEach(function (run) {
+    const tool = run.tool && run.tool.driver ? run.tool.driver.name : 'Scanner';
+    (run.results || []).forEach(function (r) {
+      if (r.level !== 'error' && r.level !== 'warning') return;
+      const loc = r.locations && r.locations[0] && r.locations[0].physicalLocation;
+      const uri = (loc && loc.artifactLocation && loc.artifactLocation.uri) || 'unknown';
+      const line = Math.max(1, parseInt(loc && loc.region && loc.region.startLine, 10) || 1);
+      const entry = {
+        level: r.level,
+        tool: tool,
+        ruleId: r.ruleId,
+        uri: uri,
+        line: line,
+        message: (r.message && r.message.text) || r.ruleId
+      };
+      if (r.level === 'error') errors.push(entry);
+      else warnings.push(entry);
+    });
+  });
+
+  const emitted = errors.slice(0, MAX_ANNOTATIONS_PER_LEVEL)
+    .concat(warnings.slice(0, MAX_ANNOTATIONS_PER_LEVEL))
+    .map(function (entry) {
+      const props = [];
+      if (entry.uri && entry.uri !== 'unknown') {
+        props.push('file=' + escapeProperty(entry.uri));
+        props.push('line=' + entry.line);
+      }
+      props.push('title=' + escapeProperty(entry.tool + ' ' + entry.ruleId));
+      return '::' + entry.level + ' ' + props.join(',') + '::' + escapeData(entry.message);
+    });
+
+  const omittedErrors = Math.max(0, errors.length - MAX_ANNOTATIONS_PER_LEVEL);
+  const omittedWarnings = Math.max(0, warnings.length - MAX_ANNOTATIONS_PER_LEVEL);
+  if (omittedErrors > 0 || omittedWarnings > 0) {
+    const omitted = [];
+    if (omittedErrors > 0) omitted.push(omittedErrors + ' error(s)');
+    if (omittedWarnings > 0) omitted.push(omittedWarnings + ' warning(s)');
+    emitted.push('::notice::Annotations capped at ' + MAX_ANNOTATIONS_PER_LEVEL +
+      ' error(s) and ' + MAX_ANNOTATIONS_PER_LEVEL + ' warning(s) per step; ' +
+      omitted.join(' and ') + ' omitted (see PR comment or job summary).');
+  }
+  return emitted;
+}
+
+function readScanMeta(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
+function buildMarkdown(sarif, meta) {
   const lines = [MARKER, '## \u{1F6E1}️ ghas-free-pack security scan', ''];
+  if (meta && meta.changedFilesOnly && meta.prNumber) {
+    lines.push('Scoped to ' + meta.changedFileCount + ' changed file(s) in PR #' + meta.prNumber + '.');
+    lines.push('');
+  }
   let totals = { error: 0, warning: 0, note: 0, all: 0 };
 
   sarif.runs.forEach(function (run) {
@@ -71,7 +108,9 @@ function buildMarkdown(sarif) {
   });
 
   if (totals.all === 0) {
-    lines.push('✅ **No issues found** in Shell/Bash, Dockerfile, Terraform or PHP files.');
+    lines.push(meta && meta.changedFilesOnly
+      ? '✅ **No issues found** in changed Shell/Bash, Dockerfile, Terraform/OpenTofu or PHP files.'
+      : '✅ **No issues found** in Shell/Bash, Dockerfile, Terraform or PHP files.');
   } else {
     lines.push('**' + totals.all + ' finding(s):** ' +
       EMOJI.error + ' ' + totals.error + ' error(s) · ' +
@@ -119,21 +158,9 @@ function buildMarkdown(sarif) {
   return lines.join('\n');
 }
 
-function readEvent() {
-  const p = process.env.GITHUB_EVENT_PATH;
-  if (!p || !fs.existsSync(p)) return null;
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return null; }
-}
-
-function prNumber(event) {
-  if (!event) return null;
-  if (event.pull_request && event.pull_request.number) return event.pull_request.number;
-  if (event.issue && event.issue.number && event.issue.pull_request) return event.issue.number;
-  return null;
-}
-
 async function postOrUpdateComment(markdown, pr) {
-  const base = API + '/repos/' + REPO + '/issues/' + pr + '/comments';
+  const cfg = getConfig();
+  const base = cfg.api + '/repos/' + cfg.repo + '/issues/' + pr + '/comments';
   const existing = await request('GET', base + '?per_page=100');
   let commentId = null;
   if (existing.status === 200 && Array.isArray(existing.body)) {
@@ -142,7 +169,7 @@ async function postOrUpdateComment(markdown, pr) {
     });
   }
   if (commentId) {
-    const res = await request('PATCH', API + '/repos/' + REPO + '/issues/comments/' + commentId, { body: markdown });
+    const res = await request('PATCH', cfg.api + '/repos/' + cfg.repo + '/issues/comments/' + commentId, { body: markdown });
     console.log(res.status >= 200 && res.status < 300
       ? 'comment.js: updated existing PR comment ' + commentId
       : '::warning::failed to update PR comment (HTTP ' + res.status + '): ' + res.raw.slice(0, 200));
@@ -154,7 +181,8 @@ async function postOrUpdateComment(markdown, pr) {
   }
 }
 
-async function uploadSarif(sarifRaw, event) {
+async function uploadSarif(sarifRaw, event, annotationsEnabled) {
+  const cfg = getConfig();
   let sha = process.env.GITHUB_SHA || '';
   let ref = process.env.GITHUB_REF || '';
   if (event && event.pull_request && event.pull_request.head) {
@@ -165,7 +193,7 @@ async function uploadSarif(sarifRaw, event) {
     console.log('comment.js: no commit sha/ref available, skipping SARIF upload');
     return;
   }
-  const res = await request('POST', API + '/repos/' + REPO + '/code-scanning/sarifs', {
+  const res = await request('POST', cfg.api + '/repos/' + cfg.repo + '/code-scanning/sarifs', {
     commit_sha: sha,
     ref: ref,
     sarif: zlib.gzipSync(Buffer.from(sarifRaw)).toString('base64'),
@@ -174,8 +202,11 @@ async function uploadSarif(sarifRaw, event) {
   if (res.status === 202) {
     console.log('comment.js: SARIF uploaded to code scanning (visible under Security > Code scanning)');
   } else if (res.status === 403) {
+    const fallback = annotationsEnabled
+      ? 'Inline workflow annotations and the PR comment above still report findings.'
+      : 'The PR comment above still has all findings.';
     console.log('comment.js: SARIF upload not permitted (HTTP 403). Code scanning upload needs a public repo ' +
-      'or GHAS, and the workflow needs `security-events: write` permission. The PR comment above still has all findings.');
+      'or GHAS, and the workflow needs `security-events: write` permission. ' + fallback);
   } else {
     console.log('comment.js: SARIF upload skipped (HTTP ' + res.status + '): ' + String(res.raw).slice(0, 200));
   }
@@ -188,7 +219,16 @@ async function main() {
   }
   const sarifRaw = fs.readFileSync('/tmp/results.sarif', 'utf8');
   const sarif = JSON.parse(sarifRaw);
-  const markdown = buildMarkdown(sarif);
+  const meta = readScanMeta('/tmp/scan-meta.json');
+  const markdown = buildMarkdown(sarif, meta);
+
+  const emitRaw = process.env['INPUT_EMIT-ANNOTATIONS'];
+  const annotationsEnabled = emitRaw === undefined || emitRaw === '' || String(emitRaw).trim().toLowerCase() !== 'false';
+  if (annotationsEnabled) {
+    buildAnnotationLines(sarif).forEach(function (line) {
+      console.log(line);
+    });
+  }
 
   // Always publish to the job step summary — works on every event type.
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -200,7 +240,8 @@ async function main() {
     }
   }
 
-  if (!TOKEN || !REPO) {
+  const cfg = getConfig();
+  if (!cfg.token || !cfg.repo) {
     console.log('comment.js: no GITHUB_TOKEN/GITHUB_REPOSITORY, skipping PR comment and SARIF upload');
     return;
   }
@@ -213,10 +254,20 @@ async function main() {
     console.log('comment.js: not a pull_request event, skipping PR comment');
   }
 
-  await uploadSarif(sarifRaw, event);
+  await uploadSarif(sarifRaw, event, annotationsEnabled);
 }
 
-main().catch(function (e) {
-  console.log('::warning::comment.js failed: ' + (e && e.stack ? e.stack : e));
-  process.exitCode = 0; // reporting problems must not fail the scan itself
-});
+if (require.main === module) {
+  main().catch(function (e) {
+    console.log('::warning::comment.js failed: ' + (e && e.stack ? e.stack : e));
+    process.exitCode = 0; // reporting problems must not fail the scan itself
+  });
+}
+
+module.exports = {
+  mdEscape: mdEscape,
+  escapeData: escapeData,
+  escapeProperty: escapeProperty,
+  buildAnnotationLines: buildAnnotationLines,
+  buildMarkdown: buildMarkdown
+};
