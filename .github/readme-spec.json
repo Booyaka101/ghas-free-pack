@@ -2,7 +2,7 @@
   "title": "ghas-free-pack",
   "repo_slug": "ghas-free-pack",
   "category": "CI / SECURITY",
-  "meta_right": "v1.4.2 · DOCKER · MIT",
+  "meta_right": "v1.5.0 · DOCKER · MIT",
   "tagline": "Free security scanning for Shell, Dockerfiles, Terraform HCL and PHP with unified SARIF output.",
   "schematic": "lint",
   "status": "ok",
@@ -33,7 +33,7 @@
       "label": "PINNED SCANNERS"
     },
     {
-      "label": "RELEASE v1.4.2"
+      "label": "RELEASE v1.5.0"
     }
   ],
   "pipeline": [
