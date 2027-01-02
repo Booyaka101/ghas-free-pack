@@ -7,12 +7,28 @@ $root = Split-Path -Parent $PSScriptRoot
 Remove-Item -Recurse -Force "$PSScriptRoot\out" -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$PSScriptRoot\out" | Out-Null
 
+Write-Host "== typecheck and compile TypeScript =="
+Push-Location $root
+try {
+    npm run typecheck
+    if ($LASTEXITCODE -ne 0) { throw "npm run typecheck failed" }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+    npm run build:test
+    if ($LASTEXITCODE -ne 0) { throw "npm run build:test failed" }
+}
+finally {
+    Pop-Location
+}
+
+$distTest = Join-Path $root 'dist-test\test'
+
 Write-Host "== docker build =="
 docker build -t ghas-free-pack:local $root
 if ($LASTEXITCODE -ne 0) { throw "docker build failed" }
 
 Write-Host "== starting mock GitHub API on :8899 =="
-$mock = Start-Process node -ArgumentList "`"$PSScriptRoot\mock-github.js`"" -PassThru -WindowStyle Hidden
+$mock = Start-Process node -ArgumentList "`"$distTest\mock-github.js`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 1
 
 try {
@@ -42,23 +58,25 @@ finally {
 }
 
 $failed = @()
-node --test "$PSScriptRoot\manifest-checks.test.js"
+node --test "$distTest\manifest-checks.test.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'manifest-checks.test.js' }
-node --test "$PSScriptRoot\refresh-pins.test.js"
+node --test "$distTest\refresh-pins.test.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'refresh-pins.test.js' }
-node --test "$PSScriptRoot\filters-and-annotations.test.js"
+node --test "$distTest\filters-and-annotations.test.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'filters-and-annotations.test.js' }
-node "$PSScriptRoot\platform-checks.js"
+node --test "$distTest\fingerprints-and-psalm.test.js"
+if ($LASTEXITCODE -ne 0) { $failed += 'fingerprints-and-psalm.test.js' }
+node "$distTest\platform-checks.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'platform-checks.js' }
-node "$PSScriptRoot\assert.js" $actionExit
+node "$distTest\assert.js" $actionExit
 if ($LASTEXITCODE -ne 0) { $failed += 'assert.js' }
-node "$PSScriptRoot\validate-sarif.js" "$PSScriptRoot\out\results.sarif"
+node "$distTest\validate-sarif.js" "$PSScriptRoot\out\results.sarif"
 if ($LASTEXITCODE -ne 0) { $failed += 'validate-sarif.js' }
-node "$PSScriptRoot\image-checks.js"
+node "$distTest\image-checks.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'image-checks.js' }
-node "$PSScriptRoot\pr-diff-check.js" http://host.docker.internal:8898
+node "$distTest\pr-diff-check.js" http://host.docker.internal:8898
 if ($LASTEXITCODE -ne 0) { $failed += 'pr-diff-check.js' }
-node "$PSScriptRoot\tamper-check.js"
+node "$distTest\tamper-check.js"
 if ($LASTEXITCODE -ne 0) { $failed += 'tamper-check.js' }
 
 if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')"; exit 1 }

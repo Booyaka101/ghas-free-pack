@@ -75,4 +75,4 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ghas-free-pack"
           docker buildx imagetools inspect "$image@$DIGEST" --raw > "$RUNNER_TEMP/manifest.json"
-          node test/manifest-checks.js "$RUNNER_TEMP/manifest.json"
+          node dist/test/manifest-checks.js "$RUNNER_TEMP/manifest.json"

@@ -57,22 +57,28 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install the harness deps (ajv, for SARIF schema validation)
-        working-directory: test
+      - name: Install dev and test dependencies
         run: npm ci
 
+      - name: Typecheck TypeScript and verify committed dist/
+        run: |
+          npm run typecheck
+          npm run build
+          git diff --exit-code dist/
+          test -z "$(git status --porcelain dist)"
+
       - name: Manifest, filter, annotation, and pin-refresh regression tests
-        run: node --test test/manifest-checks.test.js test/refresh-pins.test.js test/filters-and-annotations.test.js
+        run: npm test
 
       - name: Build the action image
         run: docker build -t ghas-free-pack:local .
 
       - name: Verify image architecture and all scanner executables
-        run: node test/platform-checks.js ghas-free-pack:local "${{ matrix.arch }}"
+        run: node dist-test/test/platform-checks.js ghas-free-pack:local "${{ matrix.arch }}"
 
       - name: Start the mock GitHub API
         run: |
-          node test/mock-github.js &
+          node dist-test/test/mock-github.js &
           for i in $(seq 1 20); do
             curl -sf http://127.0.0.1:8899/ >/dev/null 2>&1 && break
             sleep 0.5
@@ -109,19 +115,19 @@ jobs:
       # exit 1 is the PASS here: the fixtures are deliberately vulnerable, so an
       # action that exits 0 has stopped detecting.
       - name: Acceptance checks
-        run: node test/assert.js "${{ steps.run.outputs.exit }}"
+        run: node dist-test/test/assert.js "${{ steps.run.outputs.exit }}"
 
       - name: SARIF conforms to the 2.1.0 schema
-        run: node test/validate-sarif.js test/out/results.sarif
+        run: node dist-test/test/validate-sarif.js test/out/results.sarif
 
       - name: Alias, discovery, exclusion, and Terraform module checks
-        run: node test/image-checks.js
+        run: node dist-test/test/image-checks.js
 
       - name: PR changed-files and inline annotations E2E
-        run: node test/pr-diff-check.js http://127.0.0.1:8898
+        run: node dist-test/test/pr-diff-check.js http://127.0.0.1:8898
 
       - name: Tampered pins fail the build
-        run: node test/tamper-check.js "${{ matrix.arch }}"
+        run: node dist-test/test/tamper-check.js "${{ matrix.arch }}"
 
       - name: Upload artifacts on failure
         if: failure()

@@ -38,15 +38,15 @@ jobs:
         with:
           node-version: '22'
 
-      # The only lockfile here belongs to the test harness, not the repo root —
-      # the action itself is a Docker image with no Node dependencies.
+      # Audit the dev/test lockfile at the repo root (the container image itself
+      # ships compiled JS with zero runtime npm dependencies).
       - name: Install-script audit
-        run: npx --yes npm-script-lens@latest audit --path ./test
+        run: npx --yes npm-script-lens@latest audit --path .
 
       # Version cooldown: npm worms are typically identified within hours, so
       # refuse to be among the first to install a brand-new version.
       - name: Dependency cooldown
-        run: npx --yes npm-script-lens@latest audit --path ./test --cooldown
+        run: npx --yes npm-script-lens@latest audit --path . --cooldown
 
       # Dogfood: scan our OWN Dockerfile, entrypoint.sh and terraform/php
       # fixtures with the very action this repo publishes.

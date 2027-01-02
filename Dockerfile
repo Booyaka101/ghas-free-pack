@@ -83,7 +83,7 @@ RUN mkdir /tmp/empty \
     fi
 
 COPY entrypoint.sh /action/entrypoint.sh
-COPY src/ /action/src/
+COPY dist/src/ /action/src/
 RUN chmod +x /action/entrypoint.sh
 
 ENTRYPOINT ["/action/entrypoint.sh"]
