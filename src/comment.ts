@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { parsePositiveLine } from './filters';
 import { getConfig, prNumber, readEvent, request } from './github';
 import type { GitHubEvent, SarifLevel, SarifLog, ScanMeta } from './types';
 
@@ -56,7 +57,7 @@ export function buildAnnotationLines(sarif: SarifLog): string[] {
       const loc = r.locations && r.locations[0] && r.locations[0].physicalLocation;
       const uri = (loc && loc.artifactLocation && loc.artifactLocation.uri) || 'unknown';
       const rawLine = loc && loc.region && loc.region.startLine;
-      const line = Math.max(1, (typeof rawLine === 'number' ? Math.trunc(rawLine) : parseInt(String(rawLine ?? ''), 10)) || 1);
+      const line = parsePositiveLine(rawLine);
       const entry: AnnotationEntry = {
         level: r.level,
         tool,
@@ -169,7 +170,9 @@ export function buildMarkdown(sarif: SarifLog, meta?: Partial<ScanMeta> | null):
       lines.push('| | Rule | File | Line | Message |');
       lines.push('|---|------|------|-----:|---------|');
       for (const r of results.slice(0, MAX_ROWS_PER_TOOL)) {
-        const loc = r.locations[0].physicalLocation;
+        const loc = r.locations?.[0]?.physicalLocation;
+        const uri = loc?.artifactLocation?.uri || 'unknown';
+        const startLine = loc?.region?.startLine ?? 1;
         const rule = helpUris[r.ruleId] ? '[' + r.ruleId + '](' + helpUris[r.ruleId] + ')' : r.ruleId;
         lines.push(
           '| ' +
@@ -177,9 +180,9 @@ export function buildMarkdown(sarif: SarifLog, meta?: Partial<ScanMeta> | null):
             ' | ' +
             rule +
             ' | `' +
-            mdEscape(loc.artifactLocation.uri) +
+            mdEscape(uri) +
             '` | ' +
-            loc.region.startLine +
+            startLine +
             ' | ' +
             mdEscape(r.message.text) +
             ' |'
@@ -235,7 +238,7 @@ async function uploadSarif(sarifRaw: string, event: GitHubEvent | null, annotati
   const cfg = getConfig();
   let sha = process.env.GITHUB_SHA || '';
   let ref = process.env.GITHUB_REF || '';
-  if (event && event.pull_request && event.pull_request.head) {
+  if (event?.pull_request?.head && event.pull_request.number) {
     sha = event.pull_request.head.sha || sha;
     ref = 'refs/pull/' + event.pull_request.number + '/head';
   }

@@ -74,9 +74,11 @@ function addFingerprints(runs, root) {
     const byFile = {};
     for (const run of runs) {
         for (const result of run.results) {
-            const loc = result.locations[0].physicalLocation;
+            const loc = result.locations?.[0]?.physicalLocation;
+            if (!loc?.artifactLocation?.uri)
+                continue;
             const file = node_path_1.default.join(root, loc.artifactLocation.uri);
-            (byFile[file] = byFile[file] || []).push({ result, line: loc.region.startLine });
+            (byFile[file] = byFile[file] || []).push({ result, line: loc.region?.startLine ?? 1 });
         }
     }
     for (const file of Object.keys(byFile)) {

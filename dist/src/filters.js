@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MAX_SHEBANG_BYTES = void 0;
 exports.stripWorkspacePrefix = stripWorkspacePrefix;
+exports.parsePositiveLine = parsePositiveLine;
 exports.normalizeRelPath = normalizeRelPath;
 exports.parseExcludePatterns = parseExcludePatterns;
 exports.globToRegExp = globToRegExp;
@@ -23,12 +24,16 @@ function stripWorkspacePrefix(p, workspace) {
     let out = String(p).replace(/\\/g, '/');
     if (workspace) {
         const ws = String(workspace).replace(/\\/g, '/').replace(/\/+$/, '');
-        if (out.startsWith(ws + '/'))
+        if (ws && out.startsWith(ws + '/'))
             out = out.slice(ws.length + 1);
     }
     while (out.startsWith('./'))
         out = out.slice(2);
     return out;
+}
+function parsePositiveLine(value) {
+    const parsed = typeof value === 'number' ? Math.trunc(value) : parseInt(String(value ?? ''), 10);
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
 }
 function normalizeRelPath(p, workspace) {
     return stripWorkspacePrefix(p, workspace).replace(/^\/+/, '');

@@ -10,6 +10,8 @@ exports.verifyValidsig = verifyValidsig;
 exports.applyUpdates = applyUpdates;
 exports.formatCommitTitle = formatCommitTitle;
 exports.formatPrBody = formatPrBody;
+exports.parseArgs = parseArgs;
+exports.resolveRepoRoot = resolveRepoRoot;
 const node_child_process_1 = require("node:child_process");
 const node_crypto_1 = __importDefault(require("node:crypto"));
 const node_fs_1 = __importDefault(require("node:fs"));
@@ -342,8 +344,13 @@ function parseArgs(argv) {
         if (argv[i] === '--check-only') {
             opts.checkOnly = true;
         }
-        else if (argv[i] === '--output-json' && argv[i + 1]) {
-            opts.outputJson = argv[++i];
+        else if (argv[i] === '--output-json') {
+            const value = argv[i + 1];
+            if (!value || value.startsWith('-')) {
+                throw new Error('--output-json requires a file path');
+            }
+            opts.outputJson = value;
+            i++;
         }
         else {
             throw new Error(`Unknown argument: ${argv[i]}`);

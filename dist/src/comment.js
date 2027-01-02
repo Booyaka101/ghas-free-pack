@@ -10,6 +10,7 @@ exports.buildAnnotationLines = buildAnnotationLines;
 exports.buildMarkdown = buildMarkdown;
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_zlib_1 = __importDefault(require("node:zlib"));
+const filters_1 = require("./filters");
 const github_1 = require("./github");
 const MARKER = '<!-- ghas-free-pack -->';
 const EMOJI = {
@@ -47,7 +48,7 @@ function buildAnnotationLines(sarif) {
             const loc = r.locations && r.locations[0] && r.locations[0].physicalLocation;
             const uri = (loc && loc.artifactLocation && loc.artifactLocation.uri) || 'unknown';
             const rawLine = loc && loc.region && loc.region.startLine;
-            const line = Math.max(1, (typeof rawLine === 'number' ? Math.trunc(rawLine) : parseInt(String(rawLine ?? ''), 10)) || 1);
+            const line = (0, filters_1.parsePositiveLine)(rawLine);
             const entry = {
                 level: r.level,
                 tool,
@@ -155,16 +156,18 @@ function buildMarkdown(sarif, meta) {
             lines.push('| | Rule | File | Line | Message |');
             lines.push('|---|------|------|-----:|---------|');
             for (const r of results.slice(0, MAX_ROWS_PER_TOOL)) {
-                const loc = r.locations[0].physicalLocation;
+                const loc = r.locations?.[0]?.physicalLocation;
+                const uri = loc?.artifactLocation?.uri || 'unknown';
+                const startLine = loc?.region?.startLine ?? 1;
                 const rule = helpUris[r.ruleId] ? '[' + r.ruleId + '](' + helpUris[r.ruleId] + ')' : r.ruleId;
                 lines.push('| ' +
                     (EMOJI[r.level] || EMOJI.note) +
                     ' | ' +
                     rule +
                     ' | `' +
-                    mdEscape(loc.artifactLocation.uri) +
+                    mdEscape(uri) +
                     '` | ' +
-                    loc.region.startLine +
+                    startLine +
                     ' | ' +
                     mdEscape(r.message.text) +
                     ' |');
@@ -212,7 +215,7 @@ async function uploadSarif(sarifRaw, event, annotationsEnabled) {
     const cfg = (0, github_1.getConfig)();
     let sha = process.env.GITHUB_SHA || '';
     let ref = process.env.GITHUB_REF || '';
-    if (event && event.pull_request && event.pull_request.head) {
+    if (event?.pull_request?.head && event.pull_request.number) {
         sha = event.pull_request.head.sha || sha;
         ref = 'refs/pull/' + event.pull_request.number + '/head';
     }

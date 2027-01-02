@@ -10,10 +10,15 @@ export function stripWorkspacePrefix(p: string | null | undefined, workspace?: s
   let out = String(p).replace(/\\/g, '/');
   if (workspace) {
     const ws = String(workspace).replace(/\\/g, '/').replace(/\/+$/, '');
-    if (out.startsWith(ws + '/')) out = out.slice(ws.length + 1);
+    if (ws && out.startsWith(ws + '/')) out = out.slice(ws.length + 1);
   }
   while (out.startsWith('./')) out = out.slice(2);
   return out;
+}
+
+export function parsePositiveLine(value: unknown): number {
+  const parsed = typeof value === 'number' ? Math.trunc(value) : parseInt(String(value ?? ''), 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
 }
 
 export function normalizeRelPath(p: string | null | undefined, workspace?: string): string {

@@ -36,11 +36,12 @@ function loadPrFiles(): unknown[] {
 }
 
 const server = http.createServer((req, res) => {
-  let data = '';
+  const chunks: Buffer[] = [];
   req.on('data', (c: Buffer | string) => {
-    data += c;
+    chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
   });
   req.on('end', () => {
+    const data = Buffer.concat(chunks).toString('utf8');
     let body: unknown = null;
     try {
       body = JSON.parse(data);

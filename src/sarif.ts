@@ -5,6 +5,7 @@ import {
   isExcluded,
   normalizeRelPath,
   parseExcludePatterns,
+  parsePositiveLine,
   stripWorkspacePrefix
 } from './filters';
 import { addFingerprints } from './fingerprints';
@@ -158,7 +159,6 @@ function makeResult(
   startLine: number | string | undefined,
   workspace: string
 ): SarifResult {
-  const parsedLine = typeof startLine === 'number' ? Math.trunc(startLine) : parseInt(String(startLine ?? ''), 10);
   return {
     ruleId: String(ruleId),
     level,
@@ -167,7 +167,7 @@ function makeResult(
       {
         physicalLocation: {
           artifactLocation: { uri: relativize(uri, workspace), uriBaseId: '%SRCROOT%' },
-          region: { startLine: Math.max(1, parsedLine || 1) }
+          region: { startLine: parsePositiveLine(startLine) }
         }
       }
     ]
@@ -360,7 +360,8 @@ export async function generateSarif(options?: GenerateSarifOptions): Promise<Gen
       // A finding inside a downloaded module has a synthetic Target
       // (<source>/.terraform/modules/...) that is not a repo file. Report it on the
       // innermost module call that is in the repo, the line that pins the module.
-      const inRepo = fs.existsSync(path.join(workspace, target.Target));
+      const targetPath = target.Target || '';
+      const inRepo = Boolean(targetPath) && fs.existsSync(path.join(workspace, targetPath));
       for (const m of target.Misconfigurations || []) {
         if (m.Status !== 'FAIL') continue;
         const cause = m.CauseMetadata || {};
@@ -439,7 +440,7 @@ export async function generateSarif(options?: GenerateSarifOptions): Promise<Gen
           const srcUri = srcLoc && srcLoc.artifactLocation && srcLoc.artifactLocation.uri;
           const srcLine = srcLoc && srcLoc.region && srcLoc.region.startLine;
           const sinkUri = relativize(uri, workspace);
-          const sinkLine = Math.max(1, (typeof line === 'number' ? Math.trunc(line) : parseInt(String(line ?? ''), 10)) || 1);
+          const sinkLine = parsePositiveLine(line);
           if (srcUri && srcLine && (srcUri !== sinkUri || srcLine !== sinkLine)) {
             msg += ' (source: ' + srcUri + ':' + srcLine + ')';
           }

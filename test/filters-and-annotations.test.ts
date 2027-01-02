@@ -21,9 +21,11 @@ import {
   isShellShebangBuffer,
   isShellShebangFile,
   normalizeRelPath,
-  parseExcludePatterns
+  parseExcludePatterns,
+  parsePositiveLine,
+  stripWorkspacePrefix
 } from '../src/filters';
-import { fetchPrChangedFiles, gitChangedFiles, resolveChangedFiles } from '../src/github';
+import { fetchPrChangedFiles, gitChangedFiles, request, resolveChangedFiles } from '../src/github';
 import { generateSarif } from '../src/sarif';
 import type { SarifResult } from '../src/types';
 import { TEST_DIR } from './paths';
@@ -75,6 +77,11 @@ test('exclude-paths glob matcher handles **, *, ?, spaces, and regex metacharact
   assert.strictEqual(isExcluded('docs/readme.md', matchers), true);
   assert.strictEqual(isExcluded('./legacy/old.sh', matchers), true);
   assert.strictEqual(normalizeRelPath('C:\\repo\\bin\\deploy', 'C:/repo'), 'bin/deploy');
+  assert.strictEqual(stripWorkspacePrefix('/abs/path.sh', '/'), '/abs/path.sh');
+  assert.strictEqual(parsePositiveLine(Infinity), 1);
+  assert.strictEqual(parsePositiveLine(-5), 1);
+  assert.strictEqual(parsePositiveLine(NaN), 1);
+  assert.strictEqual(parsePositiveLine('42'), 42);
 });
 
 test('shebang detection accepts POSIX/Bash shebangs and rejects non-shell, binary, oversized, and excluded names', () => {
@@ -221,6 +228,10 @@ test('fetchPrChangedFiles paginates, handles renames, skips removed files, and f
     mode = 'fail';
     const failed = await fetchPrChangedFiles(9, env);
     assert.strictEqual(failed, null);
+
+    const badUrl = await request('GET', 'not-a-valid-url');
+    assert.strictEqual(badUrl.status, 0);
+    assert.strictEqual(badUrl.body, null);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

@@ -7,8 +7,10 @@ import {
   applyUpdates,
   formatCommitTitle,
   formatPrBody,
+  parseArgs,
   parseChecksums,
   readPins,
+  resolveRepoRoot,
   verifyValidsig,
   type PinChange
 } from '../scripts/refresh-pins';
@@ -135,4 +137,15 @@ test('formatCommitTitle and formatPrBody handle 1, 2, and 3+ scanners without em
   const body = formatPrBody(c3);
   assert.match(body, /trivy-checks 2\.4\.0/);
   assert.strictEqual(body.includes('\u2014'), false);
+});
+
+test('parseArgs validates flags and resolveRepoRoot locates Dockerfile', () => {
+  assert.deepStrictEqual(parseArgs(['--check-only', '--output-json', 'out.json']), {
+    checkOnly: true,
+    outputJson: 'out.json'
+  });
+  assert.throws(() => parseArgs(['--output-json']), /requires a file path/);
+  assert.throws(() => parseArgs(['--output-json', '--check-only']), /requires a file path/);
+  assert.throws(() => parseArgs(['--unknown']), /Unknown argument/);
+  assert.strictEqual(fs.existsSync(path.join(resolveRepoRoot(), 'Dockerfile')), true);
 });

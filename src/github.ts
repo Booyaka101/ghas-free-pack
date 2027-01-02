@@ -36,7 +36,13 @@ export function request<T = unknown>(
 ): Promise<HttpResponse<T>> {
   const cfg = getConfig(env);
   return new Promise((resolve) => {
-    const u = new URL(url);
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch (e) {
+      resolve({ status: 0, body: null, raw: String(e), headers: {} });
+      return;
+    }
     const mod = u.protocol === 'http:' ? http : https;
     const headers: Record<string, string | number> = {
       'User-Agent': 'ghas-free-pack',
@@ -63,11 +69,12 @@ export function request<T = unknown>(
         headers
       },
       (res) => {
-        let data = '';
+        const chunks: Buffer[] = [];
         res.on('data', (c: Buffer | string) => {
-          data += c;
+          chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
         });
         res.on('end', () => {
+          const data = Buffer.concat(chunks).toString('utf8');
           let parsed: T | null = null;
           try {
             parsed = JSON.parse(data) as T;
@@ -151,8 +158,8 @@ export function gitChangedFiles(
     '';
   const baseSha = (event && event.pull_request && event.pull_request.base && event.pull_request.base.sha) || '';
   const candidates: string[] = [];
-  if (baseSha) candidates.push(baseSha);
-  if (baseRef) {
+  if (baseSha && !baseSha.startsWith('-')) candidates.push(baseSha);
+  if (baseRef && !baseRef.startsWith('-')) {
     candidates.push('origin/' + baseRef);
     candidates.push(baseRef);
   }
@@ -174,10 +181,11 @@ export function gitChangedFiles(
   try {
     const out = execFileSync(
       'git',
-      gitBase.concat(['diff', '--name-only', '-z', '--diff-filter=ACMR', resolved + '...HEAD']),
+      gitBase.concat(['diff', '--name-only', '-z', '--diff-filter=ACMR', resolved + '...HEAD', '--']),
       {
         cwd: workspace,
         encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'pipe']
       }
     );

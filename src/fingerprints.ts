@@ -70,9 +70,10 @@ export function addFingerprints(runs: SarifRun[], root: string): void {
   const byFile: Record<string, Array<{ result: SarifResult; line: number }>> = {};
   for (const run of runs) {
     for (const result of run.results) {
-      const loc = result.locations[0].physicalLocation;
+      const loc = result.locations?.[0]?.physicalLocation;
+      if (!loc?.artifactLocation?.uri) continue;
       const file = path.join(root, loc.artifactLocation.uri);
-      (byFile[file] = byFile[file] || []).push({ result, line: loc.region.startLine });
+      (byFile[file] = byFile[file] || []).push({ result, line: loc.region?.startLine ?? 1 });
     }
   }
   for (const file of Object.keys(byFile)) {

@@ -439,13 +439,18 @@ function writeJsonOutput(outputPath: string | null, payload: unknown): void {
   fs.writeFileSync(outputPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 }
 
-function parseArgs(argv: string[]): CliOptions {
+export function parseArgs(argv: string[]): CliOptions {
   const opts: CliOptions = { checkOnly: false, outputJson: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--check-only') {
       opts.checkOnly = true;
-    } else if (argv[i] === '--output-json' && argv[i + 1]) {
-      opts.outputJson = argv[++i];
+    } else if (argv[i] === '--output-json') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('-')) {
+        throw new Error('--output-json requires a file path');
+      }
+      opts.outputJson = value;
+      i++;
     } else {
       throw new Error(`Unknown argument: ${argv[i]}`);
     }
@@ -453,7 +458,7 @@ function parseArgs(argv: string[]): CliOptions {
   return opts;
 }
 
-function resolveRepoRoot(): string {
+export function resolveRepoRoot(): string {
   const parent = path.resolve(__dirname, '..');
   return fs.existsSync(path.join(parent, 'Dockerfile')) ? parent : path.resolve(parent, '..');
 }

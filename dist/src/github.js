@@ -28,7 +28,14 @@ function getConfig(env) {
 function request(method, url, body, extraHeaders, env) {
     const cfg = getConfig(env);
     return new Promise((resolve) => {
-        const u = new URL(url);
+        let u;
+        try {
+            u = new URL(url);
+        }
+        catch (e) {
+            resolve({ status: 0, body: null, raw: String(e), headers: {} });
+            return;
+        }
         const mod = u.protocol === 'http:' ? node_http_1.default : node_https_1.default;
         const headers = {
             'User-Agent': 'ghas-free-pack',
@@ -53,11 +60,12 @@ function request(method, url, body, extraHeaders, env) {
             method,
             headers
         }, (res) => {
-            let data = '';
+            const chunks = [];
             res.on('data', (c) => {
-                data += c;
+                chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
             });
             res.on('end', () => {
+                const data = Buffer.concat(chunks).toString('utf8');
                 let parsed = null;
                 try {
                     parsed = JSON.parse(data);
@@ -136,9 +144,9 @@ function gitChangedFiles(workspace, event, env) {
         '';
     const baseSha = (event && event.pull_request && event.pull_request.base && event.pull_request.base.sha) || '';
     const candidates = [];
-    if (baseSha)
+    if (baseSha && !baseSha.startsWith('-'))
         candidates.push(baseSha);
-    if (baseRef) {
+    if (baseRef && !baseRef.startsWith('-')) {
         candidates.push('origin/' + baseRef);
         candidates.push(baseRef);
     }
@@ -160,9 +168,10 @@ function gitChangedFiles(workspace, event, env) {
     if (!resolved)
         return null;
     try {
-        const out = (0, node_child_process_1.execFileSync)('git', gitBase.concat(['diff', '--name-only', '-z', '--diff-filter=ACMR', resolved + '...HEAD']), {
+        const out = (0, node_child_process_1.execFileSync)('git', gitBase.concat(['diff', '--name-only', '-z', '--diff-filter=ACMR', resolved + '...HEAD', '--']), {
             cwd: workspace,
             encoding: 'utf8',
+            maxBuffer: 16 * 1024 * 1024,
             stdio: ['ignore', 'pipe', 'pipe']
         });
         const seen = new Set();
