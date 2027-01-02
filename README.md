@@ -15,15 +15,15 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
     <img alt="Pinned Scanners" src=".github/assets/btn-2-dark.svg" height="34">
   </picture></a>&nbsp;
-  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.5.0"><picture>
+  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.6.0"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-3-light.svg">
-    <img alt="Release v1.5.0" src=".github/assets/btn-3-dark.svg" height="34">
+    <img alt="Release v1.6.0" src=".github/assets/btn-3-dark.svg" height="34">
   </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.5.0"><img alt="Latest release" src="https://img.shields.io/github/v/release/Booyaka101/ghas-free-pack?style=flat-square&label=release&labelColor=181816&color=c24d2c"></a>
+  <a href="https://github.com/Booyaka101/ghas-free-pack/releases/tag/v1.6.0"><img alt="Latest release" src="https://img.shields.io/github/v/release/Booyaka101/ghas-free-pack?style=flat-square&label=release&labelColor=181816&color=c24d2c"></a>
   <a href="https://github.com/Booyaka101/ghas-free-pack/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Booyaka101/ghas-free-pack/ci.yml?branch=main&style=flat-square&label=ci&labelColor=181816&color=1f6f4a"></a>
   <a href="https://github.com/Booyaka101/ghas-free-pack/actions/workflows/guards.yml"><img alt="Guards status" src="https://img.shields.io/github/actions/workflow/status/Booyaka101/ghas-free-pack/guards.yml?branch=main&style=flat-square&label=guards&labelColor=181816&color=1f6f4a"></a>
   <a href="https://github.com/Booyaka101/ghas-free-pack/pkgs/container/ghas-free-pack"><img alt="Container platforms" src="https://img.shields.io/badge/ghcr-amd64%20%2B%20arm64-5c5a54?style=flat-square&labelColor=181816"></a>

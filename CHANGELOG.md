@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.0 - 2027-01-02
+
+### Changed
+
+- Migrated all action modules (`src/comment.ts`, `src/filters.ts`, `src/fingerprints.ts`, `src/github.ts`, `src/psalm-config.ts`, `src/sarif.ts`), shared type declarations (`src/types.d.ts`), `scripts/refresh-pins.ts`, and all 11 test and harness scripts under `test/` to strict TypeScript (`strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `module: NodeNext`, `target: ES2022`).
+- Consolidated dev and test dependencies (`typescript`, `@types/node`, `ajv`) into a root `package.json` and `package-lock.json` (removing `test/package.json` and `test/package-lock.json`) and pointed `guards.yml` lockfile audits at the repository root.
+- Committed compiled runtime outputs under `dist/` (`dist/src/*.js`, `dist/scripts/refresh-pins.js`, `dist/test/manifest-checks.js`) so Docker image builds, `pin-freshness.yml`, and `publish-image.yml` remain zero-install and network-free for Node.
+- Added `npm run typecheck`, clean `npm run build` / `npm run build:test`, and `git diff --exit-code dist/` checks to CI, plus unit tests in `test/fingerprints-and-psalm.test.ts`.
+
+### Fixed
+
+- Guarded `new URL()` errors and multi-byte UTF-8 response buffering in `src/github.ts` (and `test/mock-github.ts`), rejected leading-dash git ref candidates with explicit `--` separators in `gitChangedFiles`, prevented root `/` workspace prefix stripping in `stripWorkspacePrefix`, clamped non-finite line numbers with `parsePositiveLine`, guarded missing SARIF locations in `addFingerprints` and `buildMarkdown` plus missing PR numbers in `uploadSarif`, and validated missing or flag-like `--output-json` arguments in `scripts/refresh-pins.ts`.
+
 ## 1.5.0 - 2027-01-01
 
 ### Added

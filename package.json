@@ -1,6 +1,6 @@
 {
   "name": "ghas-free-pack",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Free security scanning for Shell, Dockerfiles, Terraform HCL and PHP with unified SARIF output.",
   "license": "MIT",
